@@ -129,8 +129,16 @@ export async function launchHeadlessChrome(chromePath = findChrome()) {
 
   async function close() {
     try { ws.close(); } catch {}
-    try { proc.kill('SIGKILL'); } catch {}
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    if (proc.exitCode === null && !proc.killed) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1000);
+        proc.once('exit', () => { clearTimeout(timer); resolve(); });
+        try { proc.kill('SIGKILL'); } catch { clearTimeout(timer); resolve(); }
+      });
+    }
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
+    } catch {}
   }
 
   return { send, evaluate, navigate, setViewport, screenshot, close };
