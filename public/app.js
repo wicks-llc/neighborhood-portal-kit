@@ -2665,6 +2665,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       langMenu.hidden = !willOpen;
       langBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
       if (willOpen) {
+        langMenu.classList.remove("is-align-right");
+        const rect = langMenu.getBoundingClientRect();
+        if (rect.right > window.innerWidth - 12 && rect.left > 140) {
+          langMenu.classList.add("is-align-right");
+        }
         const cur = langMenu.querySelector('[aria-checked="true"]') || langOpts[0];
         if (cur) cur.focus();
       }
