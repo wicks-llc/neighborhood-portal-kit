@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Oakridge Commons",
   "short_name": "Oakridge",
   "description": "Neighborhood updates, interactive map, resident directory, and low-fatigue alerts for Oakridge Commons in Cedarville, OH.",
@@ -8,6 +9,18 @@
   "background_color": "#0C3B60",
   "theme_color": "#0C3B60",
   "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/assets/apple-touch-icon.png",
       "sizes": "180x180",

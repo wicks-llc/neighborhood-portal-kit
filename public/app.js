@@ -1600,12 +1600,191 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     card.addEventListener("click", () => selectPresetUi(card.dataset.preset));
   });
 
+  // -------------------------------------------------------------------------
+  // HOME SCREEN INSTALL (1-TAP ANDROID / CHROME + VISUAL iOS & ANDROID GUIDE)
+  // -------------------------------------------------------------------------
+  const installModal = document.getElementById("install-modal");
+  const installModalClose = document.getElementById("install-modal-close");
+  const installTabIos = document.getElementById("install-tab-ios");
+  const installTabAndroid = document.getElementById("install-tab-android");
+  const installViewIos = document.getElementById("install-view-ios");
+  const installViewAndroid = document.getElementById("install-view-android");
+  const installContextEl = document.getElementById("install-modal-context");
+  const installIosWarn = document.getElementById("install-ios-safari-warn");
+  const installNativeBox = document.getElementById("install-android-native-box");
+  const installModalStatus = document.getElementById("install-modal-status");
+  let deferredInstallPrompt = null;
+  let lastFocusedBeforeInstall = null;
+
   function isAppleMobileBrowser() {
     const ua = navigator.userAgent || "";
     const isIosUa = /iPad|iPhone|iPod/i.test(ua);
     const isIpadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
     return isIosUa || isIpadOs;
   }
+
+  function isIosNonSafari() {
+    if (!isAppleMobileBrowser()) return false;
+    const ua = navigator.userAgent || "";
+    return /CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram|Line\/|GSA\//i.test(ua) || !/Safari/i.test(ua);
+  }
+
+  function isAndroidBrowser() {
+    return /Android/i.test(navigator.userAgent || "");
+  }
+
+  function isStandaloneApp() {
+    return Boolean(
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function setInstallPlatform(os) {
+    const showAndroid = os === "android";
+    if (installTabIos) installTabIos.setAttribute("aria-pressed", showAndroid ? "false" : "true");
+    if (installTabAndroid) installTabAndroid.setAttribute("aria-pressed", showAndroid ? "true" : "false");
+    if (installViewIos) installViewIos.hidden = showAndroid;
+    if (installViewAndroid) installViewAndroid.hidden = !showAndroid;
+    if (installIosWarn) installIosWarn.hidden = showAndroid || !isIosNonSafari();
+    if (installNativeBox) installNativeBox.hidden = !showAndroid || !deferredInstallPrompt;
+  }
+
+  function syncInstallUi() {
+    const installed = isStandaloneApp();
+    const badge = document.getElementById("install-installed-badge");
+    const actions = document.getElementById("install-card-actions");
+    const btn = document.getElementById("install-app-btn");
+    if (badge) badge.hidden = !installed;
+    if (actions) actions.hidden = installed;
+    if (btn && !installed) {
+      if (deferredInstallPrompt) {
+        btn.textContent = "Install app (1 tap)";
+      } else if (isAppleMobileBrowser()) {
+        btn.textContent = "Add to iPhone / iPad";
+      } else if (isAndroidBrowser()) {
+        btn.textContent = "Add to Android";
+      } else {
+        btn.textContent = tr("installAppBtn") || "Install on phone";
+      }
+    }
+    if (installNativeBox) installNativeBox.hidden = !deferredInstallPrompt || (installViewAndroid && installViewAndroid.hidden);
+  }
+
+  async function triggerNativeInstall() {
+    if (!deferredInstallPrompt) return false;
+    const promptEv = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    const siteShort = CFG.shortName || "this site";
+    try {
+      await promptEv.prompt();
+      const choice = await promptEv.userChoice;
+      syncInstallUi();
+      if (choice && choice.outcome === "accepted") {
+        if (installModal && !installModal.hidden) {
+          showStatus(installModalStatus, "Installing " + siteShort + " on your Home Screen now.", "ok");
+        }
+        return true;
+      }
+      return false;
+    } catch (_) {
+      syncInstallUi();
+      return false;
+    }
+  }
+
+  function openInstallModal(opts) {
+    if (!installModal) return;
+    const o = opts || {};
+    if (installModal.hidden) lastFocusedBeforeInstall = document.activeElement;
+    if (installModalStatus) installModalStatus.hidden = true;
+    if (installContextEl) {
+      if (o.context) {
+        installContextEl.textContent = o.context;
+        installContextEl.hidden = false;
+      } else {
+        installContextEl.hidden = true;
+      }
+    }
+    const preferredOs = o.os || (isAndroidBrowser() || deferredInstallPrompt ? "android" : "ios");
+    setInstallPlatform(preferredOs);
+    installModal.hidden = false;
+    bgLandmarks.forEach((el) => { el.inert = true; });
+    const firstBtn = installModal.querySelector("button:not([hidden]):not([disabled])");
+    if (firstBtn) setTimeout(() => firstBtn.focus(), 20);
+  }
+
+  function closeInstallModal() {
+    if (!installModal || installModal.hidden) return;
+    installModal.hidden = true;
+    if (authModal.hidden) bgLandmarks.forEach((el) => { el.inert = false; });
+    if (lastFocusedBeforeInstall && typeof lastFocusedBeforeInstall.focus === "function") {
+      lastFocusedBeforeInstall.focus();
+    }
+  }
+
+  if (installModalClose) installModalClose.addEventListener("click", closeInstallModal);
+  if (installModal) {
+    installModal.addEventListener("click", (e) => {
+      if (e.target === installModal) closeInstallModal();
+    });
+    installModal.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closeInstallModal(); return; }
+      if (e.key === "Tab") {
+        const focusables = Array.from(installModal.querySelectorAll('button:not([hidden]):not([disabled]), a[href]'))
+          .filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+  }
+  document.querySelectorAll("[data-install-os]").forEach((btn) => {
+    btn.addEventListener("click", () => setInstallPlatform(btn.dataset.installOs));
+  });
+  const installNativeTrigger = document.getElementById("install-native-trigger-btn");
+  if (installNativeTrigger) {
+    installNativeTrigger.addEventListener("click", () => { triggerNativeInstall(); });
+  }
+  const installCopyBtn = document.getElementById("install-copy-url-btn");
+  if (installCopyBtn) {
+    installCopyBtn.addEventListener("click", () => {
+      const targetUrl = location.origin + "/#alerts";
+      const done = () => showStatus(installModalStatus, "Link copied. Open Safari, paste it into the address bar, then follow the 3 steps below.", "ok");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(targetUrl).then(done).catch(() => { prompt("Copy link for Safari:", targetUrl); });
+      } else {
+        prompt("Copy link for Safari:", targetUrl);
+      }
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest("[data-open-install]");
+    if (!trigger) return;
+    e.preventDefault();
+    const forceGuide = trigger.getAttribute("data-open-install") === "guide";
+    if (!forceGuide && deferredInstallPrompt) {
+      triggerNativeInstall();
+      return;
+    }
+    openInstallModal({});
+  });
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    syncInstallUi();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    syncInstallUi();
+  });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  }
+  syncInstallUi();
 
   function syncAlertsUi() {
     const outBanner = document.getElementById("alerts-signed-out-banner");
@@ -1703,10 +1882,15 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const siteShort = CFG.shortName || "this site";
 
     if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
-      const hint = isAppleMobileBrowser()
-        ? "iPhone and iPad Safari only allow web notifications from an installed Home Screen app. Tap the Share button -> Add to Home Screen, open " + siteShort + " from your Home Screen, then tap Enable on this device."
-        : "This browser doesn't support Web Push notifications. Try Chrome, Safari, Edge, or Firefox.";
-      showStatus(feedbackEl, hint, "err");
+      if (isAppleMobileBrowser()) {
+        openInstallModal({
+          os: "ios",
+          context: "One quick step first: iPhone and iPad need " + siteShort + " on your Home Screen before phone notifications can turn on."
+        });
+        showStatus(feedbackEl, "Add " + siteShort + " to your Home Screen first (see the 3-step guide), then open it from your Home Screen to turn on alerts.", "ok");
+        return;
+      }
+      showStatus(feedbackEl, "This browser doesn't support Web Push notifications. Try Chrome, Safari, Edge, or Firefox.", "err");
       return;
     }
 

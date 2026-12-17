@@ -937,6 +937,22 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .modal-head h2 { font-family: var(--display); font-size: 1.32rem; color: var(--ink); }
 .modal-close { min-width: 34px; min-height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); font-weight: 700; cursor: pointer; }
+.install-modal-note { font-size: 0.9rem; color: var(--body); background: var(--tint); border: 1px solid var(--tint-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; line-height: 1.48; }
+.install-platform-tabs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); margin-bottom: 16px; }
+.install-platform-tabs .seg-btn { min-height: 38px; justify-content: center; }
+.install-steps-wrap { display: flex; flex-direction: column; gap: 14px; }
+.install-safari-warn { background: var(--banner-bg); border-color: var(--banner-border); color: var(--banner-ink); }
+.install-native-box { background: var(--ok-bg); border: 1px solid var(--ok-border); border-radius: 9px; padding: 13px 14px; }
+.install-steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.install-steps li { display: flex; align-items: flex-start; gap: 12px; padding: 11px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; }
+.install-step-num { width: 26px; height: 26px; border-radius: 999px; background: var(--tab-active-bg); color: #FFFFFF; font-family: var(--mono); font-size: 0.8rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.install-step-body { min-width: 0; }
+.install-step-body > strong { display: block; font-size: 0.94rem; color: var(--ink); margin-bottom: 3px; line-height: 1.32; }
+.install-step-body p { font-size: 0.87rem; color: var(--body); line-height: 1.48; }
+.install-ico-chip { display: inline-flex; align-items: center; justify-content: center; vertical-align: -3px; padding: 2px 5px; margin: 0 2px; border-radius: 5px; background: var(--paper); border: 1px solid var(--btn-border); color: var(--link); }
+.footer-right-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.footer-link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--link); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.footer-link-btn:hover { color: var(--link-hover); }
 
 /* FOOTER */
 .site-footer { max-width: 1400px; margin: 0 auto; padding: 18px 28px 44px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; font-size: 0.85rem; color: var(--muted); }

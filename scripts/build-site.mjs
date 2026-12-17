@@ -296,7 +296,14 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   );
 
   // 7. public/manifest.webmanifest
+  const manifestIcons = [
+    { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    { src: config.branding.appleTouchIcon, sizes: '180x180', type: 'image/png', purpose: 'any' },
+    { src: config.branding.favicon, sizes: '64x64', type: 'image/png', purpose: 'any' },
+  ];
   const manifest = {
+    id: '/',
     name: config.name,
     short_name: config.shortName,
     description: `Neighborhood updates, interactive map, resident directory, and low-fatigue alerts for ${config.name} in ${config.cityState}.`,
@@ -305,10 +312,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     display: 'standalone',
     background_color: config.theme?.themeColor || '#0C3B60',
     theme_color: config.theme?.themeColor || '#0C3B60',
-    icons: [
-      { src: config.branding.appleTouchIcon, sizes: '180x180', type: 'image/png', purpose: 'any' },
-      { src: config.branding.favicon, sizes: '64x64', type: 'image/png', purpose: 'any' },
-    ],
+    icons: manifestIcons,
   };
   fs.writeFileSync(path.join(publicDir, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
 

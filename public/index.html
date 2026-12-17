@@ -9,17 +9,17 @@
 <meta name="darkreader-lock">
 <meta name="theme-color" content="#0C3B60">
 <title>Oakridge Commons · Cedarville, OH</title>
-<script src="/theme-init.js?v=4efbad0ff9"></script>
+<script src="/theme-init.js?v=1ae43335c0"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="Oakridge Commons Audio Updates" href="/podcast.xml">
 <link rel="icon" type="image/png" href="/assets/favicon.png">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=4efbad0ff9">
-<link rel="stylesheet" href="/app.css?v=4efbad0ff9">
-<link rel="stylesheet" href="/shared/theme.css?v=4efbad0ff9">
-<link rel="modulepreload" href="/app.js?v=4efbad0ff9">
-<link rel="modulepreload" href="/shared/letter-sync.js?v=4efbad0ff9">
-<link rel="modulepreload" href="/shared/i18n.js?v=4efbad0ff9">
+<link rel="stylesheet" href="/shared/fonts.css?v=1ae43335c0">
+<link rel="stylesheet" href="/app.css?v=1ae43335c0">
+<link rel="stylesheet" href="/shared/theme.css?v=1ae43335c0">
+<link rel="modulepreload" href="/app.js?v=1ae43335c0">
+<link rel="modulepreload" href="/shared/letter-sync.js?v=1ae43335c0">
+<link rel="modulepreload" href="/shared/i18n.js?v=1ae43335c0">
 </head>
 <body>
 <a class="skip-link" href="#main-content" data-i18n="skipToMain">Skip to main content</a>
@@ -581,7 +581,22 @@
         </div>
       </div>
 
-      <aside class="rail-stack" aria-label="Podcast subscription and privacy promise">
+      <aside class="rail-stack" aria-label="Home Screen install, podcast subscription, and privacy promise">
+        <section class="card card--tight" id="install-app-card">
+          <div class="rail-head">
+            <h2><img class="ico ico--md" src="/assets/icons/sun.webp" width="22" height="22" loading="lazy" decoding="async" alt="" aria-hidden="true"><span data-i18n="installCardTitle">Add to your Home Screen</span></h2>
+          </div>
+          <p id="install-card-desc" style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="installCardDesc">Put Oakridge on your phone like a regular app for 1-tap access and phone alerts. No app store needed.</p>
+          <div id="install-installed-badge" class="signed-badge" hidden>
+            <span class="auth-dot"></span>
+            <span data-i18n="installInstalled">Installed on this device</span>
+          </div>
+          <div class="podcast-links" id="install-card-actions">
+            <button class="btn-portal" type="button" id="install-app-btn" data-open-install data-i18n="installAppBtn">Install on phone</button>
+            <button class="btn-ghost" type="button" data-open-install="guide" data-i18n="installStepsBtn">See 3-step guide</button>
+          </div>
+        </section>
+
         <section class="card card--tight">
           <div class="rail-head">
             <h2><svg class="ico ico--md" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="podcastCardTitle">Listen in your podcast app</span></h2>
@@ -815,7 +830,7 @@
 
 <footer class="site-footer" id="site-footer">
   <span data-i18n="footerLeft">Built for Oakridge Commons as an open-source neighborhood portal (AI-assisted summaries and audio)</span>
-  <span data-i18n-html="footerRightHtml">Official notices &amp; rules: <a href="https://portal.oakridgecommons.example.org/feed" target="_blank" rel="noopener">CivicHOA</a> &middot; <a href="/podcast.xml">Podcast RSS</a> &middot; Cedar Valley Mgmt: <a href="tel:9375550140">937-555-0140</a></span>
+  <span class="footer-right-links"><span data-i18n-html="footerRightHtml">Official notices &amp; rules: <a href="https://portal.oakridgecommons.example.org/feed" target="_blank" rel="noopener">CivicHOA</a> &middot; <a href="/podcast.xml">Podcast RSS</a> &middot; Cedar Valley Mgmt: <a href="tel:9375550140">937-555-0140</a></span> &middot; <button type="button" class="footer-link-btn" data-open-install data-i18n="footerInstallBtn">Add to Home Screen</button></span>
   <span class="footer-oss-note" data-i18n-html="footerOssHtml">Wish your neighborhood had a site like this? Steal the code! It's free and open source on <a href="https://github.com/wicks-llc/neighborhood-portal-kit" target="_blank" rel="noopener">GitHub</a> with starter skills you can hand to your AI assistant to build your own.</span>
 </footer>
 
@@ -940,6 +955,96 @@
   </div>
 </div>
 
+<!-- HOME SCREEN INSTALL GUIDE MODAL (iPhone, iPad & Android) -->
+<div class="modal-backdrop" id="install-modal" hidden role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="install-modal-title" data-i18n="installModalTitle">Add Oakridge to your Home Screen</h2>
+      <button class="modal-close" type="button" id="install-modal-close" aria-label="Close">&times;</button>
+    </div>
+
+    <p class="install-modal-note" id="install-modal-context" hidden></p>
+
+    <div class="install-platform-tabs" role="group" aria-label="Choose your phone type">
+      <button class="seg-btn" type="button" id="install-tab-ios" data-install-os="ios" aria-pressed="true">iPhone / iPad</button>
+      <button class="seg-btn" type="button" id="install-tab-android" data-install-os="android" aria-pressed="false">Android</button>
+    </div>
+
+    <!-- iPhone / iPad visual steps -->
+    <div id="install-view-ios" class="install-steps-wrap">
+      <div class="status-msg install-safari-warn" id="install-ios-safari-warn" hidden>
+        <p style="margin-bottom:8px;"><strong>Switch to Safari first.</strong> Apple only lets Safari add apps to your Home Screen. Copy this link, open Safari, and paste it in the address bar.</p>
+        <button class="btn-portal" type="button" id="install-copy-url-btn">Copy link for Safari</button>
+      </div>
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong>Tap the Share button in Safari</strong>
+            <p>Look for the square with an up arrow
+              <span class="install-ico-chip" aria-hidden="true"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3"/><path d="M6.5 6.5L10 3l3.5 3.5"/><path d="M4.5 9.5v6a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></span>
+              at the bottom of your iPhone screen (or top-right on iPad).
+            </p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong>Scroll down and tap "Add to Home Screen"</strong>
+            <p>Look for the plus icon
+              <span class="install-ico-chip" aria-hidden="true"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M10 6.5v7M6.5 10h7"/></svg></span>
+              in the Share menu (tap "More" if you don't see it right away).
+            </p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">3</span>
+          <div class="install-step-body">
+            <strong>Tap "Add", then open Oakridge from your Home Screen</strong>
+            <p>Open the new Oakridge icon on your Home Screen and tap <strong>Enable on this device</strong> in Alerts if you want phone notifications.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <!-- Android visual steps + 1-tap native install -->
+    <div id="install-view-android" class="install-steps-wrap" hidden>
+      <div class="install-native-box" id="install-android-native-box" hidden>
+        <p style="font-size:0.9rem;color:var(--body);margin-bottom:10px;">Your browser supports 1-tap install.</p>
+        <button class="btn-portal btn-portal--pine" type="button" id="install-native-trigger-btn" style="width:100%;justify-content:center;">Install Oakridge now</button>
+      </div>
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong>Tap the browser menu</strong>
+            <p>Tap the three dots
+              <span class="install-ico-chip" aria-hidden="true"><svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor"><circle cx="10" cy="4.5" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="10" cy="15.5" r="1.6"/></svg></span>
+              in the top-right corner of Chrome (or the menu icon in Samsung Internet / Firefox).
+            </p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong>Tap "Install app" or "Add to Home screen"</strong>
+            <p>Chrome may also show a small install icon right inside the address bar.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">3</span>
+          <div class="install-step-body">
+            <strong>Tap "Install" to confirm</strong>
+            <p>Oakridge will appear right on your Home Screen like a regular app, and phone alerts work right away.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <div id="install-modal-status" class="status-msg" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
+  </div>
+</div>
+
 <!-- PRINT-ONLY 1-PAGE FRIDGE SHEET -->
 <article class="print-only-sheet" aria-hidden="true">
   <div class="po-head">
@@ -980,8 +1085,8 @@
   </div>
 </article>
 
-<script src="/shared/site-config.js?v=4efbad0ff9"></script>
-<script src="/shared/site-telemetry.js?v=4efbad0ff9"></script>
-<script type="module" src="/app.js?v=4efbad0ff9"></script>
+<script src="/shared/site-config.js?v=1ae43335c0"></script>
+<script src="/shared/site-telemetry.js?v=1ae43335c0"></script>
+<script type="module" src="/app.js?v=1ae43335c0"></script>
 </body>
 </html>
