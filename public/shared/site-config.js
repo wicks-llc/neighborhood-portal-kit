@@ -28,10 +28,10 @@ window.SITE_CONFIG = {
   },
   "location": {
     "center": [
-      39.7445,
-      -83.8058
+      39.7438,
+      -83.806
     ],
-    "defaultZoom": 15.8,
+    "defaultZoom": 15.55,
     "minZoom": 13.5,
     "maxZoom": 20,
     "pinLabelZoom": 16.75
@@ -78,13 +78,13 @@ window.SITE_CONFIG = {
       "ico": "ico-plow",
       "pillLabel": "1. Rear lanes",
       "coords": [
-        39.7444,
-        -83.8049
+        39.74445,
+        -83.80845
       ],
       "zoom": 17,
       "photo": "/assets/photos/sample-alley.jpg",
       "photoCap": "Rear service lane and garages at sunset",
-      "photoYear": "2024",
+      "photoYear": "2026",
       "tag": "Spot 1 · Private HOA lanes",
       "name": "Rear service lanes",
       "owner": "Maple Ridge Lawn & Snow (via Cedar Valley)",
@@ -100,13 +100,13 @@ window.SITE_CONFIG = {
       "ico": "ico-map",
       "pillLabel": "2. Front streets",
       "coords": [
-        39.7448,
-        -83.8054
+        39.74495,
+        -83.80755
       ],
       "zoom": 16,
       "photo": "/assets/photos/sample-street.jpg",
       "photoCap": "Evening light along Oakridge front streets",
-      "photoYear": "2025",
+      "photoYear": "2026",
       "tag": "Spot 2 · Public streets",
       "name": "Front neighborhood streets",
       "owner": "Village / Township Street Department",
@@ -122,13 +122,13 @@ window.SITE_CONFIG = {
       "ico": "ico-craftsman",
       "pillLabel": "3. Oakridge entrance",
       "coords": [
-        39.744,
-        -83.8027
+        39.74404,
+        -83.80789
       ],
       "zoom": 17,
       "photo": "/assets/photos/sample-entrance.jpg",
       "photoCap": "Morning light at the Oakridge Way entrance",
-      "photoYear": "2025",
+      "photoYear": "2026",
       "tag": "Spot 3 · Neighborhood entrance",
       "name": "Oakridge Way entrance & signs",
       "owner": "Maple Ridge Lawn & Beautification Committee",
@@ -144,13 +144,13 @@ window.SITE_CONFIG = {
       "ico": "ico-pond",
       "pillLabel": "4. Detention ponds",
       "coords": [
-        39.7443,
-        -83.8072
+        39.74421,
+        -83.80336
       ],
       "zoom": 16,
       "photo": "/assets/photos/sample-pond.jpg",
       "photoCap": "West Detention Pond fountain at sunset",
-      "photoYear": "2025",
+      "photoYear": "2026",
       "tag": "Spot 4 · Stormwater ponds",
       "name": "West Detention Pond",
       "owner": "Clearwater Aquatic Service (via HOA)",
@@ -166,13 +166,13 @@ window.SITE_CONFIG = {
       "ico": "ico-pines",
       "pillLabel": "5. Pocket Meadows",
       "coords": [
-        39.7456,
-        -83.8084
+        39.74535,
+        -83.8093
       ],
       "zoom": 17,
       "photo": "/assets/photos/sample-greenbelt.jpg",
       "photoCap": "Shared green space and drainage swale in winter",
-      "photoYear": "2025",
+      "photoYear": "2026",
       "tag": "Spot 5 · Shared green space & stormwater",
       "name": "Pocket Meadows & drainage swales",
       "owner": "Beautification Committee & HOA",
@@ -188,8 +188,8 @@ window.SITE_CONFIG = {
       "ico": "ico-pines",
       "pillLabel": "6. Oakridge Pavilion",
       "coords": [
-        39.7436,
-        -83.809
+        39.74215,
+        -83.80405
       ],
       "zoom": 17,
       "photo": "/assets/photos/sample-pavilion.jpg",
@@ -210,13 +210,13 @@ window.SITE_CONFIG = {
       "ico": "ico-windmill",
       "pillLabel": "7. Cedar Creek Trail",
       "coords": [
-        39.7435,
-        -83.8098
+        39.74185,
+        -83.80205
       ],
       "zoom": 16,
       "photo": "/assets/photos/sample-trail.jpg",
       "photoCap": "Cedar Creek Trail at the Oakridge spur",
-      "photoYear": "2024",
+      "photoYear": "2026",
       "tag": "Spot 7 · Greenway & trail spur",
       "name": "Cedar Creek Trail",
       "owner": "Greene Trail Parks & Recreation",
@@ -232,13 +232,13 @@ window.SITE_CONFIG = {
       "ico": "ico-craftsman",
       "pillLabel": "Your home",
       "coords": [
-        39.7445,
-        -83.8058
+        39.744,
+        -83.8068
       ],
       "zoom": 16,
       "photo": "/assets/photos/sample-porch.jpg",
       "photoCap": "Evening sunset along Oakridge front porches",
-      "photoYear": "2025",
+      "photoYear": "2026",
       "tag": "Homeowner basics",
       "name": "Your home (dues, trash, ARC)",
       "owner": "Cedar Valley Management & Valley Waste",
