@@ -7,6 +7,8 @@ export interface StreetSegmentConfig {
   end: [number, number];
   perpLat: number;
   perpLng: number;
+  /** Optional exact rooftop/parcel coordinates keyed by street number (e.g., from county/state 911 GIS). */
+  points?: Record<string, [number, number]>;
 }
 
 export interface SpotConfig {

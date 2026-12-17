@@ -1,3 +1,42 @@
+function interpolateFromKnownPoints(points, numVal) {
+  const entries = Object.entries(points)
+    .map(([k, v]) => ({ num: parseInt(k, 10), coord: v }))
+    .filter((e) => !Number.isNaN(e.num))
+    .sort((a, b) => a.num - b.num);
+  if (entries.length === 0) return null;
+  if (entries.length === 1) return entries[0].coord;
+
+  const sameParity = entries.filter((e) => e.num % 2 === numVal % 2);
+  const pool = sameParity.length >= 2 ? sameParity : entries;
+
+  let lower = pool[0];
+  let upper = pool[pool.length - 1];
+  for (const e of pool) {
+    if (e.num <= numVal) lower = e;
+    if (e.num >= numVal) {
+      upper = e;
+      break;
+    }
+  }
+  if (lower.num === upper.num) {
+    lower = entries[0];
+    upper = entries[entries.length - 1];
+    for (const e of entries) {
+      if (e.num <= numVal) lower = e;
+      if (e.num >= numVal) {
+        upper = e;
+        break;
+      }
+    }
+  }
+  if (lower.num === upper.num) return lower.coord;
+  const t = Math.max(0, Math.min(1, (numVal - lower.num) / (upper.num - lower.num)));
+  return [
+    Number((lower.coord[0] + (upper.coord[0] - lower.coord[0]) * t).toFixed(6)),
+    Number((lower.coord[1] + (upper.coord[1] - lower.coord[1]) * t).toFixed(6)),
+  ];
+}
+
 export function parseAndGeocodeWithConfig(rawAddress, config) {
   const stripPattern = config?.location?.cityStripPattern;
   let cleaned = String(rawAddress || '');
@@ -34,7 +73,39 @@ export function parseAndGeocodeWithConfig(rawAddress, config) {
       lat: Number((centerLat + jLat).toFixed(6)),
       lng: Number((centerLng + jLng).toFixed(6)),
       matchedStreet: false,
+      exactMatch: false,
     };
+  }
+
+  const numKey = streetNumber ? streetNumber.replace(/[^0-9]/g, '') : '';
+  if (seg.points && Object.keys(seg.points).length > 0) {
+    const exact = numKey ? seg.points[numKey] : undefined;
+    if (exact) {
+      return {
+        streetNumber,
+        streetName: seg.canonical,
+        addressLine: streetNumber ? `${streetNumber} ${seg.canonical}` : seg.canonical,
+        lat: Number(exact[0].toFixed(6)),
+        lng: Number(exact[1].toFixed(6)),
+        matchedStreet: true,
+        exactMatch: true,
+      };
+    }
+    const parsedNum = numKey ? parseInt(numKey, 10) : NaN;
+    if (!Number.isNaN(parsedNum)) {
+      const interp = interpolateFromKnownPoints(seg.points, parsedNum);
+      if (interp) {
+        return {
+          streetNumber,
+          streetName: seg.canonical,
+          addressLine: streetNumber ? `${streetNumber} ${seg.canonical}` : seg.canonical,
+          lat: interp[0],
+          lng: interp[1],
+          matchedStreet: true,
+          exactMatch: false,
+        };
+      }
+    }
   }
 
   const numVal = streetNumber ? parseInt(streetNumber, 10) : Math.round((seg.minNum + seg.maxNum) / 2);
@@ -52,5 +123,6 @@ export function parseAndGeocodeWithConfig(rawAddress, config) {
     lat: Number(lat.toFixed(6)),
     lng: Number(lng.toFixed(6)),
     matchedStreet: true,
+    exactMatch: false,
   };
 }
