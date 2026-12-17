@@ -1,8 +1,12 @@
 import type { SiteConfig } from './config-types';
-import { randomId } from './crypto';
+import { randomHex, randomId } from './crypto';
 import { SITE_CONFIG } from './generated/site-config';
 import type { NotificationPreset, UpdateCategory, UpdateRecord, WorkerEnv } from './types';
-import { importVapidPrivateKey, sendWebPush } from './webpush';
+import { importVapidPrivateKey, isAllowedPushEndpoint, sendWebPush } from './webpush';
+
+export function sanitizeHeaderLine(str: string): string {
+  return String(str ?? '').replace(/[\r\n]+/g, ' ').trim();
+}
 
 export interface EmailMessageInput {
   to: string;
@@ -57,9 +61,9 @@ export async function sendEmail(env: WorkerEnv, msg: EmailMessageInput): Promise
     try {
       const res = await env.EMAIL.send({
         to: msg.to,
-        from: { email: fromEmail, name: fromName },
-        replyTo: msg.replyTo ? msg.replyTo : { email: fromEmail, name: fromName },
-        subject: msg.subject,
+        from: { email: fromEmail, name: sanitizeHeaderLine(fromName) },
+        replyTo: msg.replyTo ? sanitizeHeaderLine(msg.replyTo) : { email: fromEmail, name: sanitizeHeaderLine(fromName) },
+        subject: sanitizeHeaderLine(msg.subject),
         html: msg.html,
         text: msg.text,
         ...(msg.headers ? { headers: msg.headers } : {}),
@@ -89,14 +93,15 @@ export async function sendEmail(env: WorkerEnv, msg: EmailMessageInput): Promise
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: `${fromName} <${fromEmail}>`,
+          from: `${sanitizeHeaderLine(fromName)} <${fromEmail}>`,
           to: [msg.to],
-          subject: msg.subject,
+          subject: sanitizeHeaderLine(msg.subject),
           html: msg.html,
           text: msg.text,
-          reply_to: msg.replyTo || fromEmail,
+          reply_to: sanitizeHeaderLine(msg.replyTo || fromEmail),
           ...(msg.headers ? { headers: msg.headers } : {}),
         }),
+        signal: AbortSignal.timeout(8000),
       });
       if (res.ok) {
         return { status: 'sent', detail: 'Resend API accepted' };
@@ -137,6 +142,7 @@ export async function sendSms(
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: form.toString(),
+      signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
       return { status: 'sent', detail: 'Twilio SMS accepted' };
@@ -292,7 +298,8 @@ export function escapeHtml(str: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 async function runWithConcurrency<T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>): Promise<void> {
@@ -398,7 +405,16 @@ export async function dispatchUpdateNotifications(
 
     // Email channel
     if (r.email_enabled) {
-      const unsubToken = r.unsubscribe_token || 'manage';
+      let unsubToken = r.unsubscribe_token;
+      if (!unsubToken) {
+        unsubToken = randomHex(18);
+        dbStatements.push(
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO notification_prefs (resident_id, preset, email_enabled, push_enabled, sms_enabled, unsubscribe_token)
+             VALUES (?, 'balanced', 1, 0, 0, ?)`
+          ).bind(r.resident_id, unsubToken)
+        );
+      }
       const unsubUrl = `${origin}/api/notifications/unsubscribe?token=${encodeURIComponent(unsubToken)}`;
       const emailMsg = buildUpdateEmail(origin, update, paragraphs, unsubUrl);
       const out = await sendEmail(env, {
@@ -420,36 +436,44 @@ export async function dispatchUpdateNotifications(
           logInsertStmt.bind(randomId('dlv'), update.id, r.resident_id, 'push', 'skipped_quiet', 'Quiet hours active')
         );
       } else {
-        const subs = subsByResident.get(r.resident_id) || [];
-        for (const sub of subs) {
-          const pushRes = await sendWebPush(
-            sub,
-            {
-              title: update.category === 'urgent' ? `${SITE_CONFIG.shortName} Alert: ${update.title}` : update.title,
-              body: update.summary.slice(0, 180),
-              url: `${origin}/#season`,
-              tag: `${SITE_CONFIG.slug}-${update.id}`,
-              urgency: update.category === 'urgent' ? 'high' : 'normal',
-            },
-            {
-              subject: env.VAPID_SUBJECT || SITE_CONFIG.vapidSubject || `mailto:${env.MAIL_FROM || SITE_CONFIG.mailFrom}`,
-              publicKey: env.VAPID_PUBLIC_KEY!,
-              privateKey: env.VAPID_PRIVATE_KEY!,
-              signingKey: vapidSigningKey,
+        const subs = (subsByResident.get(r.resident_id) || []).slice(0, 10);
+        await Promise.all(
+          subs.map(async (sub) => {
+            if (!isAllowedPushEndpoint(sub.endpoint)) {
+              dbStatements.push(
+                logInsertStmt.bind(randomId('dlv'), update.id, r.resident_id, 'push', 'failed', 'Blocked push endpoint host')
+              );
+              return;
             }
-          );
+            const pushRes = await sendWebPush(
+              sub,
+              {
+                title: update.category === 'urgent' ? `${SITE_CONFIG.shortName} Alert: ${update.title}` : update.title,
+                body: update.summary.slice(0, 180),
+                url: `${origin}/#season`,
+                tag: `${SITE_CONFIG.slug}-${update.id}`,
+                urgency: update.category === 'urgent' ? 'high' : 'normal',
+              },
+              {
+                subject: env.VAPID_SUBJECT || SITE_CONFIG.vapidSubject || `mailto:${env.MAIL_FROM || SITE_CONFIG.mailFrom}`,
+                publicKey: env.VAPID_PUBLIC_KEY!,
+                privateKey: env.VAPID_PRIVATE_KEY!,
+                signingKey: vapidSigningKey,
+              }
+            );
 
-          if (pushRes.ok) {
-            pushSent++;
-            dbStatements.push(subUsedStmt.bind(sub.id));
-          } else if (pushRes.gone) {
-            dbStatements.push(subDeleteStmt.bind(sub.id));
-          }
+            if (pushRes.ok) {
+              pushSent++;
+              dbStatements.push(subUsedStmt.bind(sub.id));
+            } else if (pushRes.gone) {
+              dbStatements.push(subDeleteStmt.bind(sub.id));
+            }
 
-          dbStatements.push(
-            logInsertStmt.bind(randomId('dlv'), update.id, r.resident_id, 'push', pushRes.ok ? 'sent' : 'failed', pushRes.detail)
-          );
-        }
+            dbStatements.push(
+              logInsertStmt.bind(randomId('dlv'), update.id, r.resident_id, 'push', pushRes.ok ? 'sent' : 'failed', pushRes.detail)
+            );
+          })
+        );
       }
     }
 

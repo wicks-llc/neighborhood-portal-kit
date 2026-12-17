@@ -286,14 +286,23 @@ export async function changeResidentRole(params: {
     }
   }
 
-  await params.db
+  const updateRes = await params.db
     .prepare(
       `UPDATE residents
        SET role = ?, role_updated_at = datetime('now'), role_updated_by_resident_id = ?, updated_at = datetime('now')
-       WHERE id = ?`
+       WHERE id = ? AND status = 'active'
+         AND (? = 'admin' OR role != 'admin' OR (SELECT COUNT(*) FROM residents WHERE role = 'admin' AND status = 'active' AND id != ?) >= 1)`
     )
-    .bind(params.newRole, params.actor.id, target.id)
+    .bind(params.newRole, params.actor.id, target.id, params.newRole, target.id)
     .run();
+
+  if (!updateRes.meta || updateRes.meta.changes === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Cannot demote the last active admin. Promote another active resident to admin first.',
+    };
+  }
 
   const isDemotion = ROLE_RANK[params.newRole] < ROLE_RANK[target.role];
   const sessionsRevoked = isDemotion ? await revokeResidentSessions(params.db, target.id) : 0;
@@ -414,9 +423,8 @@ export async function offboardResident(params: {
   }
 
   const previousRole = target.role;
-  const sessionsRevoked = await clearResidentCredentialsAndPush(params.db, target.id, target.email);
 
-  await params.db
+  const offboardRes = await params.db
     .prepare(
       `UPDATE residents
        SET status = 'archived',
@@ -425,10 +433,21 @@ export async function offboardResident(params: {
            archived_by_resident_id = ?,
            archived_reason = ?,
            updated_at = datetime('now')
-       WHERE id = ?`
+       WHERE id = ? AND status = 'active'
+         AND (role != 'admin' OR (SELECT COUNT(*) FROM residents WHERE role = 'admin' AND status = 'active' AND id != ?) >= 1)`
     )
-    .bind(params.actor.id, reason, target.id)
+    .bind(params.actor.id, reason, target.id, target.id)
     .run();
+
+  if (!offboardRes.meta || offboardRes.meta.changes === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Cannot offboard the last active admin. Promote another active resident to admin first.',
+    };
+  }
+
+  const sessionsRevoked = await clearResidentCredentialsAndPush(params.db, target.id, target.email);
 
   const remainingActive = await params.db
     .prepare(`SELECT COUNT(*) AS cnt FROM residents WHERE household_id = ? AND status = 'active'`)
@@ -605,6 +624,25 @@ export async function restoreResident(params: {
   }
   if (target.status === 'active') {
     return { ok: false, status: 409, error: 'Resident is already active.' };
+  }
+
+  // Prevent a former occupant from being restored into a household that was later reassigned to new active occupants
+  if (target.archived_at) {
+    const newerOccupant = await params.db
+      .prepare(
+        `SELECT id FROM residents
+         WHERE household_id = ? AND status = 'active' AND id != ? AND created_at > ?
+         LIMIT 1`
+      )
+      .bind(target.household_id, target.id, target.archived_at)
+      .first<{ id: string }>();
+    if (newerOccupant) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'This address now has newer active occupants. Add the resident to their current address instead of restoring onto this household.',
+      };
+    }
   }
 
   // Always restore as 'resident'; elevated roles must be granted intentionally
@@ -1191,134 +1229,176 @@ export async function executeDirectoryImport(params: {
   let archivedMatchesSkipped = 0;
   let skipped = 0;
 
+  // Preload households and residents once to avoid N+1 D1 queries on large CSV imports
+  const [existingHouseholdsRes, existingResidentsRes] = await Promise.all([
+    params.db
+      .prepare(`SELECT id, address_line, display_name, status, privacy_consented_at FROM households`)
+      .all<{ id: string; address_line: string; display_name: string; status: string; privacy_consented_at: string | null }>(),
+    params.db
+      .prepare(`SELECT id, email, status, phone FROM residents`)
+      .all<{ id: string; email: string; status: string; phone: string }>(),
+  ]);
+
+  const hhByAddr = new Map<string, { id: string; display_name: string; status: string; privacy_consented_at: string | null }>();
+  for (const h of existingHouseholdsRes.results) {
+    hhByAddr.set(h.address_line.trim().toLowerCase(), h);
+  }
+  const resByEmail = new Map<string, { id: string; status: string; phone: string }>();
+  for (const r of existingResidentsRes.results) {
+    resByEmail.set(r.email.trim().toLowerCase(), r);
+  }
+
+  const batchStmts: D1PreparedStatement[] = [];
+  const asStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+
   for (const row of params.inputRows) {
-    const email = normalizeEmail(row.email || '');
-    const rawAddr = (row.address || '').trim();
-    const fullName = (row.fullName || row.householdName || '').trim();
+    if (!row || typeof row !== 'object') {
+      skipped++;
+      continue;
+    }
+    const email = normalizeEmail(asStr(row.email));
+    const rawAddr = asStr(row.address).trim();
+    const rawHhName = asStr(row.householdName).trim();
+    const fullName = (asStr(row.fullName) || rawHhName).trim();
+    const rawLot = asStr(row.lotNumber).trim() || null;
+    const rawCommittee = asStr(row.committeeRole).trim().slice(0, 60);
+    const rawPhone = asStr(row.phone).trim();
     if (!rawAddr || !fullName) {
       skipped++;
       continue;
     }
 
     const geo = parseAndGeocodeAddress(rawAddr);
-    const existingHh = await params.db
-      .prepare(`SELECT id, display_name, status, privacy_consented_at FROM households WHERE LOWER(address_line) = LOWER(?)`)
-      .bind(geo.addressLine)
-      .first<{ id: string; display_name: string; status: string; privacy_consented_at: string | null }>();
+    const addrKey = geo.addressLine.trim().toLowerCase();
+    const existingHh = hhByAddr.get(addrKey);
 
     let householdId = existingHh?.id;
     if (!householdId) {
       householdId = randomId('hh');
-      await params.db
-        .prepare(
-          `INSERT INTO households
-           (id, lot_number, street_number, street_name, address_line, lat, lng, display_name, committee_role,
-            show_in_directory, show_on_map, show_phone, show_email, status, source, last_synced_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', 'enumerate_csv', datetime('now'))`
-        )
-        .bind(
-          householdId,
-          row.lotNumber || null,
-          geo.streetNumber,
-          geo.streetName,
-          geo.addressLine,
-          geo.lat,
-          geo.lng,
-          (row.householdName || fullName).slice(0, 120),
-          (row.committeeRole || '').slice(0, 60),
-          visFlag,
-          visFlag,
-          visFlag
-        )
-        .run();
+      const displayName = (rawHhName || fullName).slice(0, 120);
+      batchStmts.push(
+        params.db
+          .prepare(
+            `INSERT INTO households
+             (id, lot_number, street_number, street_name, address_line, lat, lng, display_name, committee_role,
+              show_in_directory, show_on_map, show_phone, show_email, status, source, last_synced_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'active', 'enumerate_csv', datetime('now'))`
+          )
+          .bind(
+            householdId,
+            rawLot,
+            geo.streetNumber,
+            geo.streetName,
+            geo.addressLine,
+            geo.lat,
+            geo.lng,
+            displayName,
+            rawCommittee,
+            visFlag,
+            visFlag
+          )
+      );
+      hhByAddr.set(addrKey, { id: householdId, display_name: displayName, status: 'active', privacy_consented_at: null });
       householdsUpserted++;
     } else if (existingHh?.status === 'archived') {
-      // Address changed hands: reset visibility/profile for incoming household without exposing archived occupants
-      await params.db
-        .prepare(
-          `UPDATE households
-           SET status = 'active',
-               archived_at = NULL,
-               archived_reason = '',
-               display_name = ?,
-               committee_role = ?,
-               bio_note = '',
-               privacy_locked = 0,
-               privacy_override_note = '',
-               privacy_consented_at = NULL,
-               show_in_directory = ?,
-               show_on_map = ?,
-               show_phone = 0,
-               show_email = ?,
-               source = 'enumerate_csv',
-               last_synced_at = datetime('now'),
-               updated_at = datetime('now')
-           WHERE id = ?`
-        )
-        .bind(
-          (row.householdName || fullName).slice(0, 120),
-          (row.committeeRole || '').slice(0, 60),
-          visFlag,
-          visFlag,
-          visFlag,
-          householdId
-        )
-        .run();
-      householdsReactivated++;
-    } else {
-      // Never overwrite resident privacy settings or custom consented display_name
-      const nextDisplay =
-        !existingHh?.privacy_consented_at && row.householdName && row.householdName !== existingHh?.display_name
-          ? row.householdName.slice(0, 120)
-          : existingHh?.display_name || fullName.slice(0, 120);
-      await params.db
-        .prepare(
-          `UPDATE households
-           SET display_name = ?,
-               lot_number = COALESCE(NULLIF(lot_number, ''), ?),
-               last_synced_at = datetime('now'),
-               updated_at = datetime('now')
-           WHERE id = ?`
-        )
-        .bind(nextDisplay, row.lotNumber || null, householdId)
-        .run();
-    }
-
-    if (isValidEmail(email)) {
-      const existingRes = await params.db
-        .prepare(`SELECT id, status, phone FROM residents WHERE email = ?`)
-        .bind(email)
-        .first<{ id: string; status: string; phone: string }>();
-
-      if (!existingRes) {
-        const resId = randomId('res');
-        await params.db
+      // Address changed hands: reset visibility/profile for incoming household without exposing emails before consent
+      const displayName = (rawHhName || fullName).slice(0, 120);
+      batchStmts.push(
+        params.db
           .prepare(
-            `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, source, last_synced_at)
-             VALUES (?, ?, ?, ?, ?, 'resident', 'active', 'enumerate_csv', datetime('now'))`
-          )
-          .bind(resId, householdId, fullName.slice(0, 120), email, normalizePhone(row.phone || '').slice(0, 30))
-          .run();
-        await ensureNotificationPrefs(params.db, resId);
-        residentsUpserted++;
-      } else if (existingRes.status === 'archived') {
-        archivedMatchesSkipped++;
-      } else {
-        const cleanPhone = row.phone ? normalizePhone(row.phone).slice(0, 30) : '';
-        const shouldFillPhone = Boolean(cleanPhone && !existingRes.phone);
-        await params.db
-          .prepare(
-            `UPDATE residents
-             SET phone = COALESCE(NULLIF(phone, ''), ?),
+            `UPDATE households
+             SET status = 'active',
+                 archived_at = NULL,
+                 archived_reason = '',
+                 display_name = ?,
+                 committee_role = ?,
+                 bio_note = '',
+                 privacy_locked = 0,
+                 privacy_override_note = '',
+                 privacy_consented_at = NULL,
+                 show_in_directory = ?,
+                 show_on_map = ?,
+                 show_phone = 0,
+                 show_email = 0,
+                 source = 'enumerate_csv',
                  last_synced_at = datetime('now'),
                  updated_at = datetime('now')
              WHERE id = ?`
           )
-          .bind(cleanPhone, existingRes.id)
-          .run();
-        if (shouldFillPhone) residentsUpdated++;
+          .bind(displayName, rawCommittee, visFlag, visFlag, householdId)
+      );
+      hhByAddr.set(addrKey, { id: householdId, display_name: displayName, status: 'active', privacy_consented_at: null });
+      householdsReactivated++;
+    } else {
+      // Never overwrite resident privacy settings or custom consented display_name
+      const nextDisplay =
+        !existingHh?.privacy_consented_at && rawHhName && rawHhName !== existingHh?.display_name
+          ? rawHhName.slice(0, 120)
+          : existingHh?.display_name || fullName.slice(0, 120);
+      batchStmts.push(
+        params.db
+          .prepare(
+            `UPDATE households
+             SET display_name = ?,
+                 lot_number = COALESCE(NULLIF(lot_number, ''), ?),
+                 last_synced_at = datetime('now'),
+                 updated_at = datetime('now')
+             WHERE id = ?`
+          )
+          .bind(nextDisplay, rawLot, householdId)
+      );
+      if (existingHh) existingHh.display_name = nextDisplay;
+    }
+
+    if (isValidEmail(email)) {
+      const existingRes = resByEmail.get(email);
+
+      if (!existingRes) {
+        const resId = randomId('res');
+        const cleanPhone = normalizePhone(rawPhone).slice(0, 30);
+        const unsubToken = randomHex(18);
+        batchStmts.push(
+          params.db
+            .prepare(
+              `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, source, last_synced_at)
+               VALUES (?, ?, ?, ?, ?, 'resident', 'active', 'enumerate_csv', datetime('now'))`
+            )
+            .bind(resId, householdId, fullName.slice(0, 120), email, cleanPhone),
+          params.db
+            .prepare(
+              `INSERT OR IGNORE INTO notification_prefs (resident_id, preset, email_enabled, push_enabled, sms_enabled, unsubscribe_token)
+               VALUES (?, 'balanced', 1, 0, 0, ?)`
+            )
+            .bind(resId, unsubToken)
+        );
+        resByEmail.set(email, { id: resId, status: 'active', phone: cleanPhone });
+        residentsUpserted++;
+      } else if (existingRes.status === 'archived') {
+        archivedMatchesSkipped++;
+      } else {
+        const cleanPhone = rawPhone ? normalizePhone(rawPhone).slice(0, 30) : '';
+        const shouldFillPhone = Boolean(cleanPhone && !existingRes.phone);
+        batchStmts.push(
+          params.db
+            .prepare(
+              `UPDATE residents
+               SET phone = COALESCE(NULLIF(phone, ''), ?),
+                   last_synced_at = datetime('now'),
+                   updated_at = datetime('now')
+               WHERE id = ?`
+            )
+            .bind(cleanPhone, existingRes.id)
+        );
+        if (shouldFillPhone) {
+          existingRes.phone = cleanPhone;
+          residentsUpdated++;
+        }
       }
     }
+  }
+
+  for (let i = 0; i < batchStmts.length; i += 50) {
+    await params.db.batch(batchStmts.slice(i, i + 50));
   }
 
   let archivedMissingCount = 0;
@@ -1389,7 +1469,8 @@ export async function listAuditLogs(
   if (action) {
     const res = await db
       .prepare(
-        `SELECT * FROM admin_audit_log
+        `SELECT id, actor_resident_id, actor_email, actor_role, action, target_type, target_id, target_label, reason, metadata_json, created_at
+         FROM admin_audit_log
          WHERE action = ?
          ORDER BY created_at DESC, rowid DESC
          LIMIT ? OFFSET ?`
@@ -1401,7 +1482,8 @@ export async function listAuditLogs(
 
   const res = await db
     .prepare(
-      `SELECT * FROM admin_audit_log
+      `SELECT id, actor_resident_id, actor_email, actor_role, action, target_type, target_id, target_label, reason, metadata_json, created_at
+       FROM admin_audit_log
        ORDER BY created_at DESC, rowid DESC
        LIMIT ? OFFSET ?`
     )

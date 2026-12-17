@@ -55,7 +55,7 @@ import type {
   UpdateRecord,
   WorkerEnv,
 } from './types';
-import { sendWebPush } from './webpush';
+import { isAllowedPushEndpoint, sendWebPush } from './webpush';
 
 const COOKIE_PREFIX = (SITE_CONFIG.cookiePrefix || 'hoa').replace(/[^a-z0-9_-]/gi, '') || 'hoa';
 const SESSION_COOKIE_HTTPS = `__Host-${COOKIE_PREFIX}_session`;
@@ -63,19 +63,7 @@ const SESSION_COOKIE_DEV = `${COOKIE_PREFIX}_session`;
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days
 const AUTH_CODE_TTL_MINUTES = 15;
 const MAX_OTP_ATTEMPTS = 5;
-
-const ALLOWED_PUSH_HOST_SUFFIXES = [
-  '.push.apple.com',
-  '.push.services.mozilla.com',
-  '.notify.windows.com',
-  '.push.samsungosp.com',
-];
-const ALLOWED_PUSH_EXACT_HOSTS = new Set([
-  'fcm.googleapis.com',
-  'android.googleapis.com',
-  'updates.push.services.mozilla.com',
-  'web.push.apple.com',
-]);
+const MAX_PUSH_SUBS_PER_RESIDENT = 10;
 
 const STRICT_CSP =
   "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://server.arcgisonline.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://api.weather.gov; media-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -94,10 +82,21 @@ type AppContext = {
 
 const app = new Hono<AppContext>();
 
-async function safeJson<T extends object>(req: { json: () => Promise<unknown> }): Promise<Partial<T>> {
+function asStr(v: unknown, maxLen = 400): string {
+  return typeof v === 'string' ? v.trim().slice(0, maxLen) : '';
+}
+
+async function safeJson<T extends object>(
+  req: { json: () => Promise<unknown>; header?: (name: string) => string | undefined },
+  maxBytes = 65536
+): Promise<Partial<T>> {
   try {
+    const lenHdr = req.header ? req.header('content-length') : undefined;
+    if (lenHdr && Number.parseInt(lenHdr, 10) > maxBytes) {
+      return {};
+    }
     const val = await req.json();
-    return val && typeof val === 'object' ? (val as Partial<T>) : {};
+    return val && typeof val === 'object' && !Array.isArray(val) ? (val as Partial<T>) : {};
   } catch {
     return {};
   }
@@ -119,23 +118,28 @@ function getTrustedOrigin(env: WorkerEnv, reqUrl: string): string {
   return (env.PUBLIC_ORIGIN || SITE_CONFIG.origin).replace(/\/+$/, '');
 }
 
-async function getClientIpHash(c: { req: { header: (name: string) => string | undefined } }): Promise<string> {
-  return sha256Hex(c.req.header('cf-connecting-ip') || 'local');
+function normalizeClientIp(raw: string | undefined): string {
+  const ip = (raw || 'local').trim().toLowerCase();
+  if (ip.includes(':')) {
+    // Truncate IPv6 to /64 prefix so one residential allocation cannot fan out rate-limit buckets
+    const parts = ip.split(':').filter((p, idx, arr) => !(p === '' && idx > 0 && arr[idx - 1] === ''));
+    return `${parts.slice(0, 4).join(':')}::/64`;
+  }
+  return ip;
 }
 
-function isAllowedPushEndpoint(raw: string): boolean {
-  if (!raw || raw.length > 2048) return false;
+async function hashIdentifier(env: WorkerEnv, namespace: string, value: string): Promise<string> {
+  const payload = `${namespace}:${value}`;
   try {
-    const u = new URL(raw);
-    if (u.protocol !== 'https:') return false;
-    if (u.username || u.password) return false;
-    if (u.port && u.port !== '443') return false;
-    const host = u.hostname.toLowerCase();
-    if (ALLOWED_PUSH_EXACT_HOSTS.has(host)) return true;
-    return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+    const secret = getSessionSecret(env);
+    return hmacSha256Hex(secret, payload);
   } catch {
-    return false;
+    return sha256Hex(payload);
   }
+}
+
+async function getClientIpHash(c: { env: WorkerEnv; req: { header: (name: string) => string | undefined } }): Promise<string> {
+  return hashIdentifier(c.env, 'ip', normalizeClientIp(c.req.header('cf-connecting-ip')));
 }
 
 const PUBLIC_STATELESS_PATHS = new Set([
@@ -342,8 +346,10 @@ app.use('/api/*', async (c, next) => {
   if (PUBLIC_STATELESS_PATHS.has(pathname)) {
     c.set('resident', null);
   } else {
-    const cookieVal =
-      getCookie(c, getSessionCookieName(c.req.url)) || getCookie(c, SESSION_COOKIE_DEV);
+    const isHttps = c.req.url.startsWith('https://');
+    const cookieVal = isHttps
+      ? getCookie(c, SESSION_COOKIE_HTTPS)
+      : getCookie(c, SESSION_COOKIE_DEV);
     const resident = await resolveSessionResident(c.env, cookieVal, (p) => safeWaitUntil(c, p));
     c.set('resident', resident);
   }
@@ -463,24 +469,22 @@ app.get('/api/auth/me', async (c) => {
 });
 
 app.post('/api/auth/request', async (c) => {
-  const body = await safeJson<{ email: string }>(c.req);
-  const email = normalizeEmail(body.email || '');
-  if (!isValidEmail(email)) {
-    return c.json({ error: 'Enter a valid email address.' }, 400);
-  }
-
-  const ipHash = await sha256Hex(c.req.header('cf-connecting-ip') || 'local');
+  const ipHash = await getClientIpHash(c);
   const ipOk = await checkRateLimit(c.env, `auth_req_ip:${ipHash}`, 10, 15);
   if (!ipOk) {
     return c.json({ error: 'Too many sign-in attempts. Wait a few minutes and try again.' }, 429);
   }
 
-  const recent = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS cnt FROM auth_tokens WHERE email = ? AND created_at > datetime('now', '-15 minutes')`
-  )
-    .bind(email)
-    .first<{ cnt: number }>();
-  if ((recent?.cnt || 0) >= 5) {
+  const body = await safeJson<{ email: string }>(c.req);
+  const email = normalizeEmail(asStr(body.email, 160));
+  if (!isValidEmail(email)) {
+    return c.json({ error: 'Enter a valid email address.' }, 400);
+  }
+
+  // Rate limit by email hash BEFORE checking membership so roster vs non-roster emails behave identically
+  const emailHash = await hashIdentifier(c.env, 'auth_email', email);
+  const emailOk = await checkRateLimit(c.env, `auth_req_email:${emailHash}`, 5, 15);
+  if (!emailOk) {
     return c.json({ error: 'Too many sign-in attempts for this email. Wait a few minutes and try again.' }, 429);
   }
 
@@ -495,66 +499,96 @@ app.post('/api/auth/request', async (c) => {
 
   const code = randomSixDigitCode();
   const linkToken = randomHex(28);
-  const codeHash = await sha256Hex(`${email}:${code}`);
+  const codeHash = await hashIdentifier(c.env, 'otp', `${email}:${code}`);
   const linkTokenHash = await sha256Hex(linkToken);
   const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MINUTES * 60 * 1000)
     .toISOString()
     .replace('T', ' ')
     .slice(0, 19);
 
-  await c.env.DB.prepare(
-    `INSERT INTO auth_tokens (id, email, code_hash, link_token_hash, expires_at, ip_hash, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, 0)`
-  )
-    .bind(randomId('tok'), email, codeHash, linkTokenHash, expiresAt, ipHash)
-    .run();
+  // Keep only one live auth token per email at a time to bound OTP guessing surface
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE auth_tokens SET consumed_at = datetime('now') WHERE email = ? AND consumed_at IS NULL`).bind(email),
+    c.env.DB.prepare(
+      `INSERT INTO auth_tokens (id, email, code_hash, link_token_hash, expires_at, ip_hash, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, 0)`
+    ).bind(randomId('tok'), email, codeHash, linkTokenHash, expiresAt, ipHash),
+  ]);
 
   const origin = getTrustedOrigin(c.env, c.req.url);
   const magicLink = `${origin}/api/auth/verify?token=${encodeURIComponent(linkToken)}`;
   const emailPayload = buildLoginEmail(origin, code, magicLink);
-  const outcome = await sendEmail(c.env, { to: resident.email, ...emailPayload });
-
-  await c.env.DB.prepare(
-    `INSERT INTO delivery_log (id, resident_id, channel, status, detail) VALUES (?, ?, 'auth_email', ?, ?)`
-  )
-    .bind(randomId('dlv'), resident.id, outcome.status, outcome.detail)
-    .run();
+  safeWaitUntil(
+    c,
+    (async () => {
+      const outcome = await sendEmail(c.env, { to: resident.email, ...emailPayload });
+      await c.env.DB.prepare(
+        `INSERT INTO delivery_log (id, resident_id, channel, status, detail) VALUES (?, ?, 'auth_email', ?, ?)`
+      )
+        .bind(randomId('dlv'), resident.id, outcome.status, outcome.detail)
+        .run();
+    })()
+  );
 
   return c.json({ ok: true, message: NEUTRAL_LOGIN_MSG });
 });
 
 app.post('/api/auth/verify-code', async (c) => {
-  const body = await safeJson<{ email: string; code: string }>(c.req);
-  const email = normalizeEmail(body.email || '');
-  const code = (body.code || '').replace(/\D/g, '');
-  if (!isValidEmail(email) || code.length !== 6) {
-    return c.json({ error: 'Enter your email and the 6-digit code from your inbox.' }, 400);
-  }
-
-  const ipHash = await sha256Hex(c.req.header('cf-connecting-ip') || 'local');
+  const ipHash = await getClientIpHash(c);
   const ipOk = await checkRateLimit(c.env, `auth_verify_ip:${ipHash}`, 15, 15);
   if (!ipOk) {
     return c.json({ error: 'Too many verification attempts. Wait 15 minutes and request a new code.' }, 429);
   }
 
-  const codeHash = await sha256Hex(`${email}:${code}`);
-  const tokenRow = await c.env.DB.prepare(
-    `SELECT id FROM auth_tokens
-     WHERE email = ? AND code_hash = ? AND consumed_at IS NULL
-       AND attempts < ? AND expires_at > datetime('now')
-     ORDER BY created_at DESC LIMIT 1`
-  )
-    .bind(email, codeHash, MAX_OTP_ATTEMPTS)
-    .first<{ id: string }>();
+  const body = await safeJson<{ email: string; code: string }>(c.req);
+  const email = normalizeEmail(asStr(body.email, 160));
+  const code = asStr(body.code, 16).replace(/\D/g, '');
+  if (!isValidEmail(email) || code.length !== 6) {
+    return c.json({ error: 'Enter your email and the 6-digit code from your inbox.' }, 400);
+  }
 
-  if (!tokenRow) {
-    // Increment failed attempts on active tokens for this email so brute force locks out after 5 misses
-    await c.env.DB.prepare(
-      `UPDATE auth_tokens SET attempts = attempts + 1
-       WHERE email = ? AND consumed_at IS NULL AND expires_at > datetime('now')`
-    )
-      .bind(email)
-      .run();
+  const emailHash = await hashIdentifier(c.env, 'verify_email', email);
+  const emailOk = await checkRateLimit(c.env, `auth_verify_email:${emailHash}`, 10, 15);
+  if (!emailOk) {
+    return c.json({ error: 'Too many verification attempts. Wait 15 minutes and request a new code.' }, 429);
+  }
+
+  // Atomically increment attempt counter first so concurrent guesses cannot race past MAX_OTP_ATTEMPTS
+  const candidate = await c.env.DB.prepare(
+    `UPDATE auth_tokens
+     SET attempts = attempts + 1
+     WHERE id = (
+       SELECT id FROM auth_tokens
+       WHERE email = ? AND consumed_at IS NULL AND attempts < ? AND expires_at > datetime('now')
+       ORDER BY created_at DESC LIMIT 1
+     )
+       AND consumed_at IS NULL AND attempts < ?
+     RETURNING id, code_hash`
+  )
+    .bind(email, MAX_OTP_ATTEMPTS, MAX_OTP_ATTEMPTS)
+    .first<{ id: string; code_hash: string }>();
+
+  if (!candidate) {
+    return c.json({ error: 'That code is invalid or expired. Request a fresh code to continue.' }, 401);
+  }
+
+  const expectedKeyed = await hashIdentifier(c.env, 'otp', `${email}:${code}`);
+  const expectedLegacy = await sha256Hex(`${email}:${code}`);
+  const matched =
+    timingSafeEqual(candidate.code_hash, expectedKeyed) ||
+    timingSafeEqual(candidate.code_hash, expectedLegacy);
+
+  if (!matched) {
+    return c.json({ error: 'That code is invalid or expired. Request a fresh code to continue.' }, 401);
+  }
+
+  // Atomic single-use consumption prevents concurrent replay of the same OTP
+  const consumed = await c.env.DB.prepare(
+    `UPDATE auth_tokens SET consumed_at = datetime('now') WHERE id = ? AND consumed_at IS NULL RETURNING id`
+  )
+    .bind(candidate.id)
+    .first<{ id: string }>();
+  if (!consumed) {
     return c.json({ error: 'That code is invalid or expired. Request a fresh code to continue.' }, 401);
   }
 
@@ -564,13 +598,6 @@ app.post('/api/auth/verify-code', async (c) => {
   if (!resident) {
     return c.json({ error: 'That code is invalid or expired.' }, 401);
   }
-
-  // Consume token and invalidate any older unconsumed tokens for this email
-  await c.env.DB.prepare(
-    `UPDATE auth_tokens SET consumed_at = datetime('now') WHERE email = ? AND consumed_at IS NULL`
-  )
-    .bind(email)
-    .run();
 
   const signedCookie = await createSessionForResident(c, resident.id);
   setSessionCookieHeader(c, signedCookie);
@@ -601,6 +628,12 @@ app.get('/api/auth/verify', async (c) => {
 });
 
 app.post('/api/auth/verify', async (c) => {
+  const ipHash = await getClientIpHash(c);
+  const ipOk = await checkRateLimit(c.env, `auth_link_ip:${ipHash}`, 30, 15);
+  if (!ipOk) {
+    return c.redirect('/#signin-error', 302);
+  }
+
   const form = await c.req.parseBody().catch(() => ({} as Record<string, string>));
   const token = String(form.token || '').trim();
   const siteName = escapeHtml(c.env.SITE_NAME || SITE_CONFIG.name);
@@ -611,14 +644,15 @@ app.post('/api/auth/verify', async (c) => {
     return c.redirect('/#signin-error', 302);
   }
 
+  // Atomically consume the 224-bit link token (not locked out by wrong 6-digit code guesses)
   const linkHash = await sha256Hex(token);
   const tokenRow = await c.env.DB.prepare(
-    `SELECT id, email FROM auth_tokens
-     WHERE link_token_hash = ? AND consumed_at IS NULL
-       AND attempts < ? AND expires_at > datetime('now')
-     LIMIT 1`
+    `UPDATE auth_tokens
+     SET consumed_at = datetime('now')
+     WHERE link_token_hash = ? AND consumed_at IS NULL AND expires_at > datetime('now')
+     RETURNING id, email`
   )
-    .bind(linkHash, MAX_OTP_ATTEMPTS)
+    .bind(linkHash)
     .first<{ id: string; email: string }>();
 
   if (!tokenRow) {
@@ -635,20 +669,16 @@ app.post('/api/auth/verify', async (c) => {
     return c.redirect('/', 302);
   }
 
-  await c.env.DB.prepare(
-    `UPDATE auth_tokens SET consumed_at = datetime('now') WHERE email = ? AND consumed_at IS NULL`
-  )
-    .bind(tokenRow.email)
-    .run();
-
   const signedCookie = await createSessionForResident(c, resident.id);
   setSessionCookieHeader(c, signedCookie);
   return c.redirect('/#directory', 302);
 });
 
 app.post('/api/auth/logout', async (c) => {
-  const cookieVal =
-    getCookie(c, getSessionCookieName(c.req.url)) || getCookie(c, SESSION_COOKIE_DEV);
+  const isHttps = c.req.url.startsWith('https://');
+  const cookieVal = isHttps
+    ? getCookie(c, SESSION_COOKIE_HTTPS)
+    : getCookie(c, SESSION_COOKIE_DEV);
   if (cookieVal) {
     const rawToken = cookieVal.split('.')[0];
     if (rawToken) {
@@ -676,6 +706,10 @@ app.post('/api/auth/request-access', async (c) => {
   if (!ipOk) {
     return c.json({ error: 'Too many access requests from this network. Please try again later.' }, 429);
   }
+  const globalOk = await checkRateLimit(c.env, 'access_req_global_day', 25, 1440);
+  if (!globalOk) {
+    return c.json({ error: 'Access request intake is temporarily full. Please try again later.' }, 429);
+  }
 
   const body = await safeJson<{
     fullName: string;
@@ -685,22 +719,23 @@ app.post('/api/auth/request-access', async (c) => {
     note: string;
     optInDirectory: boolean;
   }>(c.req);
-  const fullName = (body.fullName || '').trim().slice(0, 120);
-  const email = normalizeEmail(body.email || '');
-  const addressLine = (body.addressLine || '').trim().slice(0, 140);
-  const phone = normalizePhone(body.phone || '').slice(0, 30);
-  const note = (body.note || '').trim().slice(0, 400);
+  const fullName = asStr(body.fullName, 120);
+  const email = normalizeEmail(asStr(body.email, 160));
+  const addressLine = asStr(body.addressLine, 140);
+  const phone = normalizePhone(asStr(body.phone, 40)).slice(0, 30);
+  const note = asStr(body.note, 400);
   const optInDirectory = body.optInDirectory ? 1 : 0;
 
   if (!fullName || !isValidEmail(email) || !addressLine) {
     return c.json({ error: `Name, email, and ${SITE_CONFIG.shortName} street address are required.` }, 400);
   }
 
-  // Return identical neutral message whether email exists or not (zero enumeration)
-  const existing = await c.env.DB.prepare(`SELECT id FROM residents WHERE email = ? AND status = 'active'`)
-    .bind(email)
-    .first();
-  if (existing) {
+  // Return identical neutral message whether email exists or already has a pending request (zero enumeration + dedupe)
+  const [existing, pendingReq] = await Promise.all([
+    c.env.DB.prepare(`SELECT id FROM residents WHERE email = ? AND status = 'active'`).bind(email).first(),
+    c.env.DB.prepare(`SELECT id FROM access_requests WHERE email = ? AND status = 'pending' LIMIT 1`).bind(email).first(),
+  ]);
+  if (existing || pendingReq) {
     return c.json({ ok: true, message: NEUTRAL_ACCESS_MSG });
   }
 
@@ -824,7 +859,9 @@ app.patch('/api/directory/me', async (c) => {
       (body.showInDirectory === true && !current.show_in_directory) ||
       (body.showOnMap === true && !current.show_on_map) ||
       (body.showEmail === true && !current.show_email) ||
-      (body.showPhone === true && !current.show_phone);
+      (body.showPhone === true && !current.show_phone) ||
+      (typeof body.bioNote === 'string' && body.bioNote.trim().length > 0 && body.bioNote.trim() !== current.bio_note) ||
+      (typeof body.committeeRole === 'string' && body.committeeRole.trim().length > 0 && body.committeeRole.trim() !== current.committee_role);
     if (triesToEnable) {
       return c.json(
         { error: 'Directory visibility for your household is locked by a site admin. Contact the Board to unlock.' },
@@ -833,9 +870,18 @@ app.patch('/api/directory/me', async (c) => {
     }
   }
 
-  const displayName = (body.displayName ?? current.display_name).trim().slice(0, 120) || current.display_name;
-  const committeeRole = (body.committeeRole ?? current.committee_role).trim().slice(0, 60);
-  const bioNote = (body.bioNote ?? current.bio_note).trim().slice(0, 400);
+  const allowedCommittees = new Set(['', ...(SITE_CONFIG.committees || ['Board'])]);
+  const requestedCommittee = typeof body.committeeRole === 'string' ? body.committeeRole.trim().slice(0, 60) : current.committee_role;
+  if (!allowedCommittees.has(requestedCommittee)) {
+    return c.json({ error: 'Select a valid neighborhood committee option.' }, 400);
+  }
+  if (requestedCommittee.toLowerCase() === 'board' && !isActiveBoardOrAdmin(resident)) {
+    return c.json({ error: 'Only verified Board members or site admins can set the Board badge.' }, 403);
+  }
+
+  const displayName = (typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 120) : current.display_name) || current.display_name;
+  const committeeRole = requestedCommittee;
+  const bioNote = typeof body.bioNote === 'string' ? body.bioNote.trim().slice(0, 400) : current.bio_note;
   const showInDirectory = body.showInDirectory !== undefined ? (body.showInDirectory ? 1 : 0) : current.show_in_directory;
   const showOnMap = body.showOnMap !== undefined ? (body.showOnMap ? 1 : 0) : current.show_on_map;
   const showPhone = body.showPhone !== undefined ? (body.showPhone ? 1 : 0) : current.show_phone;
@@ -906,7 +952,8 @@ app.patch('/api/notifications/prefs', async (c) => {
   const emailEnabled = body.emailEnabled !== undefined ? (body.emailEnabled ? 1 : 0) : current.email_enabled;
   const pushEnabled = body.pushEnabled !== undefined ? (body.pushEnabled ? 1 : 0) : current.push_enabled;
   const smsEnabled = body.smsEnabled !== undefined ? (body.smsEnabled ? 1 : 0) : current.sms_enabled;
-  const smsPhone = body.smsPhone !== undefined ? normalizePhone(body.smsPhone).slice(0, 30) : current.sms_phone;
+  const rawSmsPhone = typeof body.smsPhone === 'string' ? normalizePhone(body.smsPhone).slice(0, 30) : current.sms_phone;
+  const smsPhone = rawSmsPhone && /^\+1\d{10}$/.test(rawSmsPhone) ? rawSmsPhone : rawSmsPhone === '' ? '' : current.sms_phone;
   const smsOptedInAt = smsEnabled && smsPhone ? new Date().toISOString() : current.sms_opted_in_at;
   const quietStart =
     typeof body.quietStartHour === 'number' && body.quietStartHour >= 0 && body.quietStartHour <= 23
@@ -941,6 +988,22 @@ app.post('/api/notifications/push/subscribe', async (c) => {
   // Strict Web Push SSRF allowlist: only official Apple/Google/Mozilla/Microsoft/Samsung push hosts
   if (!isAllowedPushEndpoint(endpoint) || p256dh.length < 40 || p256dh.length > 140 || auth.length < 16 || auth.length > 64) {
     return c.json({ error: 'Invalid or unsupported browser push subscription endpoint.' }, 400);
+  }
+
+  const subCount = await c.env.DB.prepare(`SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE resident_id = ?`)
+    .bind(resident.id)
+    .first<{ cnt: number }>();
+  if ((subCount?.cnt || 0) >= MAX_PUSH_SUBS_PER_RESIDENT) {
+    await c.env.DB.prepare(
+      `DELETE FROM push_subscriptions
+       WHERE id IN (
+         SELECT id FROM push_subscriptions WHERE resident_id = ?
+         ORDER BY COALESCE(last_used_at, created_at) ASC
+         LIMIT ?
+       )`
+    )
+      .bind(resident.id, (subCount?.cnt || 0) - MAX_PUSH_SUBS_PER_RESIDENT + 1)
+      .run();
   }
 
   await ensureNotificationPrefs(c.env.DB, resident.id);
@@ -1041,7 +1104,7 @@ app.post('/api/notifications/test-push', async (c) => {
     if (res.gone) {
       await c.env.DB.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).bind(sub.id).run();
     }
-    details.push(res.detail);
+    details.push(res.ok ? 'delivered' : `HTTP ${res.status || 'error'}`);
   }
 
   return c.json({ ok: delivered > 0, delivered, totalDevices: subs.results.length, details });
@@ -1064,13 +1127,18 @@ app.get('/api/notifications/unsubscribe', (c) => {
 });
 
 app.post('/api/notifications/unsubscribe', async (c) => {
+  const ipHash = await getClientIpHash(c);
+  const ipOk = await checkRateLimit(c.env, `unsub_ip:${ipHash}`, 30, 15);
+  if (!ipOk) {
+    return c.text('Too many requests. Please try again in a few minutes.', 429);
+  }
   const form = await c.req.parseBody().catch(() => ({} as Record<string, string>));
   const token = String(form.token || c.req.query('token') || '').trim();
   const shortName = escapeHtml(SITE_CONFIG.shortName);
   const p = SITE_CONFIG.theme?.light || {};
   const ink = p.ink || '#0B253C';
   const navy = p.navy || '#0C3B60';
-  if (token) {
+  if (token && /^[a-f0-9]{16,80}$/i.test(token)) {
     await c.env.DB.prepare(
       `UPDATE notification_prefs SET email_enabled = 0, updated_at = datetime('now') WHERE unsubscribe_token = ?`
     )
@@ -1620,14 +1688,33 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
   }
 
   const ipHash = await getClientIpHash(c);
+  const normalizedEmail = normalizeEmail(reqRow.email);
+  const existingRes = await c.env.DB.prepare(`SELECT id, status FROM residents WHERE email = ?`)
+    .bind(normalizedEmail)
+    .first<{ id: string; status: string }>();
+
+  if (body.decision === 'approve' && existingRes?.status === 'archived' && !isActiveFullAdmin(resident)) {
+    return c.json(
+      { error: 'This email belongs to an archived resident. Only a full site admin can restore archived accounts.' },
+      403
+    );
+  }
+
+  // Atomically claim the pending request so concurrent board clicks cannot double-approve or double-deny
+  const targetStatus = body.decision === 'deny' ? 'denied' : 'approved';
+  const claimed = await c.env.DB.prepare(
+    `UPDATE access_requests
+     SET status = ?, reviewed_at = datetime('now'), reviewed_by_resident_id = ?
+     WHERE id = ? AND status = 'pending'
+     RETURNING id`
+  )
+    .bind(targetStatus, resident.id, reqId)
+    .first<{ id: string }>();
+  if (!claimed) {
+    return c.json({ error: 'This access request has already been reviewed.' }, 409);
+  }
 
   if (body.decision === 'deny') {
-    await c.env.DB.prepare(
-      `UPDATE access_requests SET status = 'denied', reviewed_at = datetime('now'), reviewed_by_resident_id = ? WHERE id = ?`
-    )
-      .bind(resident.id, reqId)
-      .run();
-
     await recordAuditEvent(c.env.DB, {
       actorResidentId: resident.id,
       actorEmail: resident.email,
@@ -1636,7 +1723,7 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
       targetType: 'access_request',
       targetId: reqId,
       targetLabel: `${reqRow.full_name} <${reqRow.email}> (${reqRow.address_line})`,
-      reason: (body.reason || 'Denied by board/admin').slice(0, 400),
+      reason: asStr(body.reason, 400) || 'Denied by board/admin',
       ipHash,
     });
     return c.json({ ok: true, status: 'denied' });
@@ -1681,6 +1768,7 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
            bio_note = '',
            privacy_locked = 0,
            privacy_override_note = '',
+           privacy_consented_at = NULL,
            show_in_directory = ?,
            show_on_map = ?,
            show_phone = 0,
@@ -1693,12 +1781,8 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
       .run();
   }
 
-  const normalizedEmail = normalizeEmail(reqRow.email);
-  const existingRes = await c.env.DB.prepare(`SELECT id, status FROM residents WHERE email = ?`)
-    .bind(normalizedEmail)
-    .first<{ id: string; status: string }>();
-
   let savedResidentId = existingRes?.id;
+  let restoredArchived = false;
   if (!existingRes) {
     savedResidentId = randomId('res');
     await c.env.DB.prepare(
@@ -1708,6 +1792,7 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
       .bind(savedResidentId, householdId, reqRow.full_name, normalizedEmail, reqRow.phone)
       .run();
   } else if (existingRes.status === 'archived') {
+    restoredArchived = true;
     await c.env.DB.prepare(
       `UPDATE residents
        SET household_id = ?,
@@ -1730,25 +1815,21 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
     await ensureNotificationPrefs(c.env.DB, savedResidentId);
   }
 
-  await c.env.DB.prepare(
-    `UPDATE access_requests SET status = 'approved', reviewed_at = datetime('now'), reviewed_by_resident_id = ? WHERE id = ?`
-  )
-    .bind(resident.id, reqId)
-    .run();
-
   await recordAuditEvent(c.env.DB, {
     actorResidentId: resident.id,
     actorEmail: resident.email,
     actorRole: resident.role,
-    action: 'access_request.approved',
-    targetType: 'access_request',
-    targetId: reqId,
+    action: restoredArchived ? 'resident.restored' : 'access_request.approved',
+    targetType: restoredArchived ? 'resident' : 'access_request',
+    targetId: restoredArchived ? savedResidentId : reqId,
     targetLabel: `${reqRow.full_name} <${normalizedEmail}> (${geo.addressLine})`,
-    reason: (body.reason || 'Approved by board/admin').slice(0, 400),
+    reason: asStr(body.reason, 400) || 'Approved by board/admin',
     metadata: {
+      requestId: reqId,
       householdId,
       residentId: savedResidentId,
       optInDirectory: Boolean(optInFlag),
+      restoredViaAccessRequest: restoredArchived,
     },
     ipHash,
   });
@@ -1786,9 +1867,9 @@ async function handleDirectoryImportRequest(
     initialVisibility: 'hidden' | 'directory';
     archiveResidentIds: string[];
     archiveReason: string;
-  }>(c.req);
+  }>(c.req, MAX_CSV_BYTES + 65536);
 
-  if (body.csv && body.csv.length > MAX_CSV_BYTES) {
+  if (typeof body.csv === 'string' && body.csv.length > MAX_CSV_BYTES) {
     return c.json({ error: 'CSV upload exceeds the 512 KB limit.' }, 413);
   }
 
@@ -1974,6 +2055,9 @@ ${itemsXml}
   const headers = new Headers({
     'Content-Type': 'application/rss+xml; charset=utf-8',
     'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Content-Type-Options': 'nosniff',
     ETag: etag,
     'X-Cache': 'MISS',

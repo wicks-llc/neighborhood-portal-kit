@@ -749,16 +749,48 @@ test('7. Partial household offboard, household offboard last-admin guard, CSV ar
   assert.equal(adminArchiveSync.status, 200);
   assert.equal(adminArchiveSync.data.archivedMissingCount, 1);
 
-  // Per-email 5-token/15m rate limit on bob@example.org
-  const freshIp = { 'cf-connecting-ip': '203.0.113.77' };
+  // Per-email 5-request/15m rate limit applies identically to roster AND non-roster emails (zero enumeration)
+  const freshIp1 = { 'cf-connecting-ip': '203.0.113.77' };
+  const freshIp2 = { 'cf-connecting-ip': '203.0.113.78' };
+  for (let i = 0; i < 5; i++) {
+    const rKnown = await api('/api/auth/request', {
+      method: 'POST',
+      headers: freshIp1,
+      body: { email: 'bob@example.org' },
+    });
+    assert.equal(rKnown.status, 200);
+    const rUnknown = await api('/api/auth/request', {
+      method: 'POST',
+      headers: freshIp2,
+      body: { email: 'nobody-enum-check@example.org' },
+    });
+    assert.equal(rUnknown.status, 200);
+  }
   const emailRateLimit = await api('/api/auth/request', {
     method: 'POST',
-    headers: freshIp,
+    headers: freshIp1,
     body: { email: 'bob@example.org' },
   });
   assert.equal(emailRateLimit.status, 429);
+  const unknownRateLimit = await api('/api/auth/request', {
+    method: 'POST',
+    headers: freshIp2,
+    body: { email: 'nobody-enum-check@example.org' },
+  });
+  assert.equal(unknownRateLimit.status, 429);
+
+  // Resident cannot spoof the Board badge in directory profile
+  await db.prepare(`DELETE FROM rate_limits WHERE bucket_key LIKE 'auth_verify_ip:%'`).run();
+  const evanCookie = await createSignedCookieForEmail('evan@example.org');
+  const spoofAttempt = await api('/api/directory/me', {
+    method: 'PATCH',
+    cookie: evanCookie,
+    body: { committeeRole: 'Board' },
+  });
+  assert.equal(spoofAttempt.status, 403);
 
   // OTP 5-attempt brute-force lockout + IP rate limit check on evan@example.org (active)
+  const freshIp = { 'cf-connecting-ip': '203.0.113.79' };
   const evanReq = await api('/api/auth/request', {
     method: 'POST',
     headers: freshIp,
@@ -778,7 +810,7 @@ test('7. Partial household offboard, household offboard last-admin guard, CSV ar
     .first();
   assert.ok(lockedTok && lockedTok.attempts >= 5);
 
-  // Hitting 15 verify-code calls from one IP returns 429
+  // Hitting verify-code rate limit returns 429
   let hit429 = false;
   for (let i = 0; i < 12; i++) {
     const r = await api('/api/auth/verify-code', {

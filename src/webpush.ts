@@ -2,6 +2,34 @@ import { base64UrlDecode, base64UrlEncode } from './crypto';
 
 const encoder = new TextEncoder();
 
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  '.push.apple.com',
+  '.push.services.mozilla.com',
+  '.notify.windows.com',
+  '.push.samsungosp.com',
+];
+const ALLOWED_PUSH_EXACT_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'web.push.apple.com',
+]);
+
+export function isAllowedPushEndpoint(raw: string): boolean {
+  if (!raw || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    if (u.port && u.port !== '443') return false;
+    const host = u.hostname.toLowerCase();
+    if (ALLOWED_PUSH_EXACT_HOSTS.has(host)) return true;
+    return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+  } catch {
+    return false;
+  }
+}
+
 export interface PushSubscriptionInput {
   endpoint: string;
   p256dh: string;
@@ -116,7 +144,8 @@ async function encryptPayloadAes128Gcm(
 ): Promise<Uint8Array> {
   const uaPublicRaw = base64UrlDecode(uaPublicB64);
   const authSecret = base64UrlDecode(authSecretB64);
-  const plaintext = encoder.encode(payloadText);
+  const rawPlaintext = encoder.encode(payloadText);
+  const plaintext = rawPlaintext.byteLength > 3800 ? rawPlaintext.slice(0, 3800) : rawPlaintext;
 
   const uaPublicKey = await crypto.subtle.importKey(
     'raw',
@@ -180,6 +209,9 @@ export async function sendWebPush(
   vapid: { subject: string; publicKey: string; privateKey: string; signingKey?: CryptoKey }
 ): Promise<PushSendResult> {
   try {
+    if (!isAllowedPushEndpoint(sub.endpoint)) {
+      return { ok: false, status: 0, detail: 'Blocked push endpoint host' };
+    }
     const authHeader = await buildVapidAuthHeader(
       sub.endpoint,
       vapid.subject,
@@ -191,6 +223,7 @@ export async function sendWebPush(
 
     const res = await fetch(sub.endpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         Authorization: authHeader,
         'Content-Encoding': 'aes128gcm',
@@ -199,7 +232,7 @@ export async function sendWebPush(
         Urgency: payload.urgency || 'normal',
       },
       body: asArrayBuffer(body),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
     });
 
     if (res.status >= 200 && res.status < 300) {

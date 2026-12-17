@@ -101,10 +101,15 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   const indexTmpl = fs.readFileSync(path.join(ROOT, 'templates', 'index.html'), 'utf8');
   const swTmpl = fs.readFileSync(path.join(ROOT, 'templates', 'sw.js'), 'utf8');
   const themeInitTmpl = fs.readFileSync(path.join(ROOT, 'templates', 'theme-init.js'), 'utf8');
+  const appJsBytes = fs.readFileSync(path.join(ROOT, 'public', 'app.js'));
+  const appCssBytes = fs.readFileSync(path.join(ROOT, 'public', 'app.css'));
 
   const cacheBust = createHash('sha256')
     .update(JSON.stringify(config))
     .update(indexTmpl)
+    .update(appJsBytes)
+    .update(appCssBytes)
+    .update(JSON.stringify(engineI18n))
     .digest('hex')
     .slice(0, 10);
 

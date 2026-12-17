@@ -243,7 +243,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       const ev = EV[icsBtn.dataset.ics];
       if (!ev) return;
       const tzid = CFG.timezone || "America/New_York";
-      const ics = ["BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","DTSTART;TZID="+tzid+":"+ev.s,"DTEND;TZID="+tzid+":"+ev.e,"SUMMARY:"+ev.t,"LOCATION:"+ev.l,"DESCRIPTION:"+ev.d,"END:VEVENT","END:VCALENDAR"].join("\\r\\n");
+      const ics = ["BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","DTSTART;TZID="+tzid+":"+ev.s,"DTEND;TZID="+tzid+":"+ev.e,"SUMMARY:"+ev.t,"LOCATION:"+ev.l,"DESCRIPTION:"+ev.d,"END:VEVENT","END:VCALENDAR"].join("\r\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
       a.download = icsBtn.dataset.ics + ".ics";
