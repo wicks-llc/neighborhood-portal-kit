@@ -44,7 +44,12 @@ function stripJsoncComments(raw) {
   return out;
 }
 
-// 1. Validate JSON configs
+// 1. Validate required privacy docs and JSON configs
+for (const rel of ['PRIVACY.md', 'templates/privacy.html', 'public/privacy.html']) {
+  if (!fs.existsSync(path.join(ROOT, rel))) {
+    fail(`Missing required privacy file: ${rel}`);
+  }
+}
 for (const rel of ['package.json', 'tsconfig.json', 'site.config.json', 'src/i18n-engine.json', 'public/manifest.webmanifest']) {
   const full = path.join(ROOT, rel);
   try {
@@ -97,8 +102,12 @@ function walk(dir) {
 }
 
 const files = walk(ROOT);
+const forbiddenDumpExt = /\.(csv|sqlite|sqlite3|db|local\.sql)$/i;
 for (const f of files) {
   const rel = path.relative(ROOT, f);
+  if (forbiddenDumpExt.test(rel) && !rel.startsWith('tests/')) {
+    fail(`Data dump file must never live in repo: ${rel}`);
+  }
   if ((f.endsWith('.js') || f.endsWith('.mjs')) && !rel.startsWith('templates/') && !rel.includes('maplibre-gl')) {
     try {
       execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' });
@@ -133,23 +142,39 @@ if (fs.existsSync(privatePatternsPath)) {
   }
 }
 
+const consumerEmailRe =
+  /[A-Za-z0-9._%+-]+@(?:gmail|yahoo|icloud|aol|hotmail|outlook|sbcglobal|comcast|me|protonmail|live|msn)\.(?:com|net)/i;
+const trackerRe =
+  /(?:googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|fbevents\.js|cdn\.segment\.com|static\.hotjar\.com|cdn\.mxpnl\.com|posthog\.com)/i;
+const piiLogRe =
+  /console\.(?:log|error|warn)\s*\([^\n;]*(?:\b(?:resident|user|row|body)\.email\b|\b(?:resident|user|row|body)\.phone\b|\bsms_phone\b|\botpCode\b|\bsessionToken\b)/;
+
 for (const f of files) {
   const rel = path.relative(ROOT, f);
   if (rel === 'scripts/lint.mjs') continue;
-  if (/\.(png|jpg|jpeg|webp|avif|mp3|pdf|woff2)$/i.test(rel)) continue;
+  if (/\.(png|jpg|jpeg|webp|avif|mp3|pdf|woff2|gif)$/i.test(rel)) continue;
   const text = fs.readFileSync(f, 'utf8');
   for (const pat of forbiddenPatterns) {
     if (pat.re.test(text)) {
       fail(`Privacy/secrets lint (${pat.name}) matched in ${rel}`);
     }
   }
+  if (!rel.startsWith('tests/') && consumerEmailRe.test(text)) {
+    fail(`Personal consumer email address found in ${rel} (keep personal emails out of public files and git)`);
+  }
+  if ((rel.startsWith('public/') || rel.startsWith('templates/')) && rel.endsWith('.html') && trackerRe.test(text)) {
+    fail(`Third-party analytics or tracking script found in ${rel}`);
+  }
   if (rel.startsWith('src/') && /\bMath\.random\s*\(/.test(text)) {
     fail(`Anti-pattern: Math.random() used in ${rel}; use crypto.getRandomValues()`);
+  }
+  if (rel.startsWith('src/') && piiLogRe.test(text)) {
+    fail(`Potential PII logging in ${rel}: never log raw resident email, phone, OTP, or session tokens`);
   }
 }
 
 // 5. Strict CSP HTML check (no executable inline <script> or on*= event handlers; non-executable application/ld+json allowed)
-for (const htmlRel of ['templates/index.html', 'public/index.html']) {
+for (const htmlRel of ['templates/index.html', 'templates/privacy.html', 'public/index.html', 'public/privacy.html']) {
   const html = fs.readFileSync(path.join(ROOT, htmlRel), 'utf8');
   if (/<script(?![^>]*\bsrc=)(?![^>]*\btype=["']application\/ld\+json["'])[^>]*>/i.test(html)) {
     fail(`Inline <script> tag found in ${htmlRel} (breaks strict CSP script-src 'self')`);
@@ -166,6 +191,9 @@ const hdrCsp = headersTxt.match(/Content-Security-Policy:\s*(.+)/)?.[1]?.trim();
 const wrkCsp = workerTxt.match(/STRICT_CSP\s*=\s*\n?\s*"([^"]+)"/)?.[1]?.trim();
 if (!hdrCsp || !wrkCsp || hdrCsp !== wrkCsp) {
   fail(`CSP mismatch between public/_headers and src/index.ts STRICT_CSP`);
+}
+if (!/Cache-Control.*no-store/i.test(workerTxt)) {
+  fail(`src/index.ts must preserve Cache-Control: no-store on private API routes`);
 }
 
 if (errors.length > 0) {

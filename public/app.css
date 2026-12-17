@@ -959,6 +959,11 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 /* FOOTER */
 .site-footer { max-width: 1400px; margin: 0 auto; padding: 18px 28px 44px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; font-size: 0.85rem; color: var(--muted); }
 .footer-oss-note { flex-basis: 100%; padding-top: 10px; border-top: 1px dotted var(--line); font-size: 0.82rem; color: var(--muted); }
+.policy-doc { padding: 30px 32px; }
+.policy-doc h2 { font-family: var(--display); font-size: 1.18rem; color: var(--ink); margin: 22px 0 8px; }
+.policy-doc p { color: var(--body); line-height: 1.66; margin-bottom: 11px; }
+.policy-doc ul { padding-left: 20px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; color: var(--body); line-height: 1.6; }
+.policy-doc code { font-family: var(--mono); font-size: 0.86em; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
 .print-only-sheet { display: none; }
 
 @media (max-width: 1380px) {

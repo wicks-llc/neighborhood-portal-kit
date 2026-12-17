@@ -264,6 +264,7 @@ export function renderLlmsTxt(kb: PublicKnowledgeBase, origin: string): string {
     `- [Agent Skill](${origin}/.well-known/agent-skills/index.json): Instructions for assistants helping ${kb.shortName} neighbors accurately.`,
     `- [Live local telemetry JSON](${origin}/api/telemetry): Current weather, wind, bike-lights sunset, soil temp, AQI, and NWS alerts.`,
     `- [Published updates JSON](${origin}/api/updates): Recent neighborhood updates with \`isOfficial\` and \`aiAssisted\` provenance flags.`,
+    `- [Privacy Policy](${origin}/privacy): Plain-English privacy boundaries, opt-in resident controls, and retention rules.`,
   ];
   if (kb.podcastEnabled) {
     lines.push(`- [Audio briefing Podcast RSS](${origin}/podcast.xml): Spoken seasonal updates.`);

@@ -721,6 +721,27 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
 
   fs.writeFileSync(path.join(publicDir, 'index.html'), indexHtml);
 
+  const privacyTmplPath = path.join(ROOT, 'templates', 'privacy.html');
+  if (fs.existsSync(privacyTmplPath)) {
+    const privacyTmpl = fs.readFileSync(privacyTmplPath, 'utf8');
+    const privacyHtml = renderTemplate(privacyTmpl, {
+      CACHE_BUST: cacheBust,
+      ROBOTS_META: config.robotsNoindex !== false ? '<meta name="robots" content="noindex, nofollow">' : '',
+      THEME_COLOR: escapeHtml(config.theme?.themeColor || '#0C3B60'),
+      SITE_NAME: escapeHtml(config.name),
+      CITY_FULL: escapeHtml(config.cityFull || config.cityState),
+      CITY_STATE: escapeHtml(config.cityState),
+      FAVICON_PATH: escapeHtml(config.branding.favicon),
+      LOGO_LIGHT: escapeHtml(config.branding.logoLight),
+      LOGO_DARK: escapeHtml(config.branding.logoDark),
+      PORTAL_NAME: escapeHtml(config.officialPortal.name),
+      PORTAL_FEED_URL: escapeHtml(config.officialPortal.feedUrl),
+      MAIL_FROM: escapeHtml(config.notifications?.mailFrom || `hello@${printOriginHost}`),
+      BUILT_BY: escapeHtml(enUi.footerLeft),
+    });
+    fs.writeFileSync(path.join(publicDir, 'privacy.html'), privacyHtml);
+  }
+
   return { targetRoot, config, cacheBust };
 }
 

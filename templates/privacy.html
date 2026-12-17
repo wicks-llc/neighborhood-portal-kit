@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-size="normal" data-theme-pref="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Plain-English privacy policy and data guardrails for {{SITE_NAME}} in {{CITY_FULL}}.">
+{{ROBOTS_META}}
+<meta name="color-scheme" content="light dark">
+<meta name="darkreader-lock">
+<meta name="theme-color" content="{{THEME_COLOR}}">
+<title>Privacy Policy · {{SITE_NAME}}</title>
+<script src="/theme-init.js?v={{CACHE_BUST}}"></script>
+<link rel="icon" type="image/png" href="{{FAVICON_PATH}}">
+<link rel="stylesheet" href="/shared/fonts.css?v={{CACHE_BUST}}">
+<link rel="stylesheet" href="/shared/theme.css?v={{CACHE_BUST}}">
+<link rel="stylesheet" href="/app.css?v={{CACHE_BUST}}">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Back to {{SITE_NAME}} home">
+      <span class="brand-logo-wrap">
+        <img class="brand-logo brand-logo--light brand-logo-img" src="{{LOGO_LIGHT}}" alt="">
+        <img class="brand-logo brand-logo--dark brand-logo-img" src="{{LOGO_DARK}}" alt="">
+      </span>
+      <span class="brand-sub">{{CITY_STATE}}</span>
+    </a>
+    <div class="header-actions">
+      <a class="btn-ghost" href="/">Back to site</a>
+    </div>
+  </div>
+</header>
+
+<main class="shell" id="main-content" tabindex="-1">
+  <article class="card policy-doc">
+    <h1 class="letter-title">Privacy policy</h1>
+    <p class="dateline">{{SITE_NAME}} &middot; Plain-English summary for neighbors and stewards</p>
+
+    <h2>What stays off the public web</h2>
+    <p>Public pages, printable PDFs, audio briefings, and AI-readable endpoints contain only public neighborhood information: seasonal updates, dates, common-area map spots, FAQs, live weather, and business or municipal contacts. Resident names, street addresses, home map pins, emails, phone numbers, and alert settings never appear on public pages or in search engines.</p>
+    <p>This site sets <code>Content-Signal: search=no, ai-train=no, ai-input=yes</code> and runs zero ad trackers, analytics pixels, or social media embeds.</p>
+
+    <h2>What resident data is stored</h2>
+    <p>Behind resident sign-in, the private database stores only what is needed to verify neighbors, run the opt-in directory, and send chosen alerts:</p>
+    <ul>
+      <li>Household record: street address, display name, optional committee or neighbor note, and four independent privacy switches (directory list, map pin, email, phone).</li>
+      <li>Resident record: name, email address, optional phone number, role, and active or archived status.</li>
+      <li>Alert settings: chosen notification pace, email and browser push switches, overnight silence window, push device endpoints, and a one-click unsubscribe token.</li>
+      <li>Security records: hashed sessions, 15-minute sign-in codes, rate-limit counters, 90-day delivery logs, and an immutable admin audit log.</li>
+    </ul>
+    <p>This database is separate from official HOA records. Updating your profile or privacy settings here never changes your official billing or contact record in <a href="{{PORTAL_FEED_URL}}" target="_blank" rel="noopener">{{PORTAL_NAME}}</a>.</p>
+
+    <h2>Your choices and removal</h2>
+    <ul>
+      <li>Directory visibility is opt-in. New households remain hidden until a resident opts in, and each household controls all four visibility toggles under <strong>My privacy</strong>.</li>
+      <li>Site admins can turn visibility off for safety, but the system blocks admins from turning directory sharing on for another household.</li>
+      <li>Every alert email includes a one-click unsubscribe link that works without signing in. Browser alerts can be muted in one click, and <strong>Sign out all devices</strong> ends every active session immediately.</li>
+      <li>Moved out or want your record removed? Email <a href="mailto:{{MAIL_FROM}}">{{MAIL_FROM}}</a> or contact a site steward to archive your account immediately or remove personal contact fields.</li>
+    </ul>
+
+    <h2>Retention, AI, and third parties</h2>
+    <p>Sign-in codes expire in 15 minutes, sessions expire after 30 days, and delivery logs are pruned automatically after 90 days. Delivery services (email and browser Web Push services) receive only what is needed to deliver messages you requested. Weather and map views fetch public forecasts and map tiles from the National Weather Service, Open-Meteo, OpenFreeMap, and Esri without sending resident account information.</p>
+    <p>AI tools may help draft plain-English summaries, translations, or spoken audio from public {{PORTAL_NAME}} notices. Every AI-assisted summary is labeled, and private resident directory records are never exposed to public AI endpoints or model-training feeds.</p>
+
+    <h2>Public contact and photo standards</h2>
+    <p>Public contacts list businesses and municipal agencies first, with hyperlinks pointing to organizations rather than private individuals. Public neighborhood photos show shared spaces, trails, ponds, and streets without identifiable unconsented faces, readable license plates, or house numbers tied to named residents.</p>
+  </article>
+</main>
+
+<footer class="site-footer">
+  <span>{{BUILT_BY}}</span>
+  <span class="footer-right-links"><a href="/">Home</a> &middot; <a href="{{PORTAL_FEED_URL}}" target="_blank" rel="noopener">{{PORTAL_NAME}}</a></span>
+</footer>
+</body>
+</html>
