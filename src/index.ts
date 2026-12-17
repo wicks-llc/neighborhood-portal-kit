@@ -31,6 +31,7 @@ import {
   timingSafeEqual,
 } from './crypto';
 import {
+  buildHouseholdInviteEmail,
   buildLoginEmail,
   dispatchUpdateNotifications,
   escapeHtml,
@@ -247,7 +248,8 @@ async function resolveSessionResident(
 
   const tokenHash = await sha256Hex(rawToken);
   const row = await env.DB.prepare(
-    `SELECT r.id, r.household_id, r.full_name, r.email, r.phone, r.role, r.status, r.verified_at,
+    `SELECT r.id, r.household_id, r.full_name, r.email, r.phone, r.role, r.status,
+            r.show_email, r.show_phone, r.verified_at,
             s.id AS session_id, s.last_seen_at
      FROM sessions s
      JOIN residents r ON r.id = s.resident_id
@@ -279,6 +281,8 @@ async function resolveSessionResident(
     phone: row.phone,
     role: row.role,
     status: row.status,
+    show_email: Number(row.show_email || 0),
+    show_phone: Number(row.show_phone || 0),
     verified_at: row.verified_at,
   };
 }
@@ -464,6 +468,14 @@ app.get('/api/auth/me', async (c) => {
   )
     .bind(resident.id)
     .first<{ cnt: number }>();
+  const membersRows = await c.env.DB.prepare(
+    `SELECT id, full_name, email, show_email, show_phone
+     FROM residents
+     WHERE household_id = ? AND status = 'active'
+     ORDER BY created_at ASC, full_name ASC`
+  )
+    .bind(resident.household_id)
+    .all<{ id: string; full_name: string; email: string; show_email: number; show_phone: number }>();
 
   return c.json({
     authenticated: true,
@@ -473,6 +485,8 @@ app.get('/api/auth/me', async (c) => {
       email: resident.email,
       phone: resident.phone,
       role: resident.role,
+      showEmail: Boolean(resident.show_email),
+      showPhone: Boolean(resident.show_phone),
       activeSessionCount: sessionCountRow?.cnt || 1,
     },
     household: household
@@ -487,12 +501,20 @@ app.get('/api/auth/me', async (c) => {
           bioNote: household.bio_note,
           showInDirectory: Boolean(household.show_in_directory),
           showOnMap: Boolean(household.show_on_map),
-          showPhone: Boolean(household.show_phone),
-          showEmail: Boolean(household.show_email),
+          showPhone: Boolean(resident.show_phone),
+          showEmail: Boolean(resident.show_email),
           privacyLocked: Boolean(household.privacy_locked),
           privacyConsentedAt: household.privacy_consented_at,
           lat: household.lat,
           lng: household.lng,
+          members: (membersRows.results || []).map((m) => ({
+            id: m.id,
+            fullName: m.full_name,
+            email: m.email,
+            isYou: m.id === resident.id,
+            showEmail: Boolean(m.show_email),
+            showPhone: Boolean(m.show_phone),
+          })),
         }
       : null,
     prefs: {
@@ -822,10 +844,13 @@ app.get('/api/directory', async (c) => {
     .all<HouseholdRecord>();
 
   const residentsRows = await c.env.DB.prepare(
-    `SELECT household_id, email, phone FROM residents WHERE status = 'active' ORDER BY full_name ASC`
-  ).all<{ household_id: string; email: string; phone: string }>();
+    `SELECT id, household_id, email, phone, show_email, show_phone FROM residents WHERE status = 'active' ORDER BY full_name ASC`
+  ).all<{ id: string; household_id: string; email: string; phone: string; show_email: number; show_phone: number }>();
 
-  const byHousehold = new Map<string, Array<{ email: string; phone: string }>>();
+  const byHousehold = new Map<
+    string,
+    Array<{ id: string; email: string; phone: string; show_email: number; show_phone: number }>
+  >();
   for (const r of residentsRows.results) {
     const list = byHousehold.get(r.household_id) || [];
     list.push(r);
@@ -835,10 +860,13 @@ app.get('/api/directory', async (c) => {
   const items = households.results.map((h) => {
     const members = byHousehold.get(h.id) || [];
     const isMine = h.id === resident.household_id;
-    const emails = h.show_email || isMine ? members.map((m) => m.email).filter(Boolean) : [];
-    const phones = h.show_phone || isMine
-      ? members.map((m) => formatPhoneDisplay(m.phone)).filter(Boolean)
-      : [];
+    const emails = members
+      .filter((m) => Boolean(m.show_email) && Boolean(m.email))
+      .map((m) => m.email);
+    const phones = members
+      .filter((m) => Boolean(m.show_phone) && Boolean(m.phone))
+      .map((m) => formatPhoneDisplay(m.phone))
+      .filter(Boolean);
 
     const isPrivateAddr = h.address_line.startsWith('Address private');
     return {
@@ -855,8 +883,8 @@ app.get('/api/directory', async (c) => {
       phones,
       showInDirectory: Boolean(h.show_in_directory),
       showOnMap: Boolean(h.show_on_map),
-      showPhone: Boolean(h.show_phone),
-      showEmail: Boolean(h.show_email),
+      showPhone: isMine ? Boolean(resident.show_phone) : phones.length > 0,
+      showEmail: isMine ? Boolean(resident.show_email) : emails.length > 0,
     };
   });
 
@@ -898,8 +926,8 @@ app.patch('/api/directory/me', async (c) => {
     const triesToEnable =
       (body.showInDirectory === true && !current.show_in_directory) ||
       (body.showOnMap === true && !current.show_on_map) ||
-      (body.showEmail === true && !current.show_email) ||
-      (body.showPhone === true && !current.show_phone) ||
+      (body.showEmail === true && !resident.show_email) ||
+      (body.showPhone === true && !resident.show_phone) ||
       (typeof body.bioNote === 'string' && body.bioNote.trim().length > 0 && body.bioNote.trim() !== current.bio_note) ||
       (typeof body.committeeRole === 'string' && body.committeeRole.trim().length > 0 && body.committeeRole.trim() !== current.committee_role);
     if (triesToEnable) {
@@ -924,27 +952,159 @@ app.patch('/api/directory/me', async (c) => {
   const bioNote = typeof body.bioNote === 'string' ? body.bioNote.trim().slice(0, 400) : current.bio_note;
   const showInDirectory = body.showInDirectory !== undefined ? (body.showInDirectory ? 1 : 0) : current.show_in_directory;
   const showOnMap = body.showOnMap !== undefined ? (body.showOnMap ? 1 : 0) : current.show_on_map;
-  const showPhone = body.showPhone !== undefined ? (body.showPhone ? 1 : 0) : current.show_phone;
-  const showEmail = body.showEmail !== undefined ? (body.showEmail ? 1 : 0) : current.show_email;
+  const showPhone = body.showPhone !== undefined ? (body.showPhone ? 1 : 0) : resident.show_phone;
+  const showEmail = body.showEmail !== undefined ? (body.showEmail ? 1 : 0) : resident.show_email;
+  const nextPhoneVal = body.phone !== undefined ? normalizePhone(body.phone).slice(0, 30) : resident.phone;
+
+  await c.env.DB.prepare(
+    `UPDATE residents
+     SET phone = ?, show_email = ?, show_phone = ?, updated_at = datetime('now')
+     WHERE id = ?`
+  )
+    .bind(nextPhoneVal, showEmail, showPhone, resident.id)
+    .run();
 
   await c.env.DB.prepare(
     `UPDATE households
      SET display_name = ?, committee_role = ?, bio_note = ?,
-         show_in_directory = ?, show_on_map = ?, show_phone = ?, show_email = ?,
+         show_in_directory = ?, show_on_map = ?,
+         show_phone = CASE WHEN EXISTS(SELECT 1 FROM residents WHERE household_id = ? AND status = 'active' AND show_phone = 1) THEN 1 ELSE 0 END,
+         show_email = CASE WHEN EXISTS(SELECT 1 FROM residents WHERE household_id = ? AND status = 'active' AND show_email = 1) THEN 1 ELSE 0 END,
          privacy_consented_at = datetime('now'),
          updated_at = datetime('now')
      WHERE id = ?`
   )
-    .bind(displayName, committeeRole, bioNote, showInDirectory, showOnMap, showPhone, showEmail, resident.household_id)
+    .bind(
+      displayName,
+      committeeRole,
+      bioNote,
+      showInDirectory,
+      showOnMap,
+      resident.household_id,
+      resident.household_id,
+      resident.household_id
+    )
     .run();
 
-  if (body.phone !== undefined) {
-    await c.env.DB.prepare(`UPDATE residents SET phone = ?, updated_at = datetime('now') WHERE id = ?`)
-      .bind(normalizePhone(body.phone).slice(0, 30), resident.id)
-      .run();
+  return c.json({ ok: true });
+});
+
+const MAX_RESIDENTS_PER_HOUSEHOLD = 6;
+
+app.post('/api/household/invite', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+
+  const ipHash = await getClientIpHash(c);
+  const resOk = await checkRateLimit(c.env, `hh_invite_res:${resident.id}`, 5, 60);
+  const ipOk = await checkRateLimit(c.env, `hh_invite_ip:${ipHash}`, 10, 60);
+  if (!resOk || !ipOk) {
+    return c.json({ error: 'Too many household invites sent recently. Try again in an hour.' }, 429);
   }
 
-  return c.json({ ok: true });
+  const body = await safeJson<{ fullName: string; email: string; phone?: string }>(c.req);
+  const fullName = asStr(body.fullName, 120);
+  const email = normalizeEmail(asStr(body.email, 160));
+  const phone = normalizePhone(asStr(body.phone, 30)).slice(0, 30);
+
+  if (fullName.length < 2) {
+    return c.json({ error: "Enter the person's full name." }, 400);
+  }
+  if (!isValidEmail(email)) {
+    return c.json({ error: 'Enter a valid email address.' }, 400);
+  }
+
+  const household = await c.env.DB.prepare(`SELECT * FROM households WHERE id = ? AND status = 'active'`)
+    .bind(resident.household_id)
+    .first<HouseholdRecord>();
+  if (!household) {
+    return c.json({ error: 'Active household not found.' }, 404);
+  }
+  if (household.privacy_locked) {
+    return c.json(
+      { error: 'Household visibility is locked by a site admin. Contact the Board before adding residents.' },
+      403
+    );
+  }
+
+  const activeCountRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM residents WHERE household_id = ? AND status = 'active'`
+  )
+    .bind(household.id)
+    .first<{ cnt: number }>();
+  if ((activeCountRow?.cnt || 0) >= MAX_RESIDENTS_PER_HOUSEHOLD) {
+    return c.json(
+      { error: `Up to ${MAX_RESIDENTS_PER_HOUSEHOLD} active residents can share one household. Contact the Board if you need more.` },
+      409
+    );
+  }
+
+  const existing = await c.env.DB.prepare(`SELECT id, household_id, status FROM residents WHERE LOWER(email) = LOWER(?)`)
+    .bind(email)
+    .first<{ id: string; household_id: string; status: string }>();
+  if (existing) {
+    if (existing.status === 'archived') {
+      return c.json(
+        { error: 'That email was previously archived and requires a site admin to restore.' },
+        409
+      );
+    }
+    if (existing.household_id === household.id) {
+      return c.json({ error: 'That email is already active in your household.' }, 409);
+    }
+    return c.json(
+      { error: 'That email is already registered to another household. Contact the Board if an address changed.' },
+      409
+    );
+  }
+
+  const newResidentId = randomId('res');
+  await c.env.DB.prepare(
+    `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, show_email, show_phone, source, invited_by_resident_id)
+     VALUES (?, ?, ?, ?, ?, 'resident', 'active', 0, 0, 'household_invite', ?)`
+  )
+    .bind(newResidentId, household.id, fullName, email, phone, resident.id)
+    .run();
+
+  await ensureNotificationPrefs(c.env.DB, newResidentId);
+
+  await recordAuditEvent(c.env.DB, {
+    actorResidentId: resident.id,
+    actorEmail: resident.email,
+    actorRole: resident.role,
+    action: 'household.member_invited',
+    targetType: 'resident',
+    targetId: newResidentId,
+    targetLabel: `${fullName} <${email}> (${household.address_line})`,
+    reason: 'Added co-resident to own household',
+    metadata: {
+      householdId: household.id,
+      invitedByResidentId: resident.id,
+      showEmailDefault: false,
+      showPhoneDefault: false,
+    },
+    ipHash,
+  });
+
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const mail = buildHouseholdInviteEmail(origin, resident.full_name, household.address_line);
+  safeWaitUntil(c, sendEmail(c.env, { to: email, ...mail }));
+
+  return c.json(
+    {
+      ok: true,
+      member: {
+        id: newResidentId,
+        fullName,
+        email,
+        isYou: false,
+        showEmail: false,
+        showPhone: false,
+      },
+      message: `Added ${fullName} to your household and sent an invite to ${email}. Their email and phone stay hidden until they opt in.`,
+    },
+    201
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1828,10 +1988,10 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
   if (!existingRes) {
     savedResidentId = randomId('res');
     await c.env.DB.prepare(
-      `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, source)
-       VALUES (?, ?, ?, ?, ?, 'resident', 'active', 'access_request')`
+      `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, show_email, show_phone, source)
+       VALUES (?, ?, ?, ?, ?, 'resident', 'active', ?, 0, 'access_request')`
     )
-      .bind(savedResidentId, householdId, reqRow.full_name, normalizedEmail, reqRow.phone)
+      .bind(savedResidentId, householdId, reqRow.full_name, normalizedEmail, reqRow.phone, optInFlag)
       .run();
   } else if (existingRes.status === 'archived') {
     restoredArchived = true;
@@ -1842,6 +2002,8 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
            phone = ?,
            role = 'resident',
            status = 'active',
+           show_email = ?,
+           show_phone = 0,
            archived_at = NULL,
            archived_by_resident_id = NULL,
            archived_reason = '',
@@ -1849,7 +2011,7 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
            updated_at = datetime('now')
        WHERE id = ?`
     )
-      .bind(householdId, reqRow.full_name, reqRow.phone, existingRes.id)
+      .bind(householdId, reqRow.full_name, reqRow.phone, optInFlag, existingRes.id)
       .run();
   }
 

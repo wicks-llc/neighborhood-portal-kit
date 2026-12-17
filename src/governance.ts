@@ -27,7 +27,8 @@ export type AuditAction =
   | 'privacy.overridden'
   | 'resident.offboarded'
   | 'resident.restored'
-  | 'household.offboarded';
+  | 'household.offboarded'
+  | 'household.member_invited';
 
 export type AuditTargetType = 'resident' | 'household' | 'access_request' | 'update' | 'directory';
 
@@ -429,6 +430,8 @@ export async function offboardResident(params: {
       `UPDATE residents
        SET status = 'archived',
            role = 'resident',
+           show_email = 0,
+           show_phone = 0,
            archived_at = datetime('now'),
            archived_by_resident_id = ?,
            archived_reason = ?,
@@ -472,6 +475,17 @@ export async function offboardResident(params: {
       .bind(reason, target.household_id)
       .run();
     householdArchived = true;
+  } else {
+    await params.db
+      .prepare(
+        `UPDATE households
+         SET show_email = CASE WHEN EXISTS(SELECT 1 FROM residents WHERE household_id = ? AND status = 'active' AND show_email = 1) THEN 1 ELSE 0 END,
+             show_phone = CASE WHEN EXISTS(SELECT 1 FROM residents WHERE household_id = ? AND status = 'active' AND show_phone = 1) THEN 1 ELSE 0 END,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(target.household_id, target.household_id, target.household_id)
+      .run();
   }
 
   if (!params.skipAudit) {
@@ -552,6 +566,8 @@ export async function offboardHousehold(params: {
         `UPDATE residents
          SET status = 'archived',
              role = 'resident',
+             show_email = 0,
+             show_phone = 0,
              archived_at = datetime('now'),
              archived_by_resident_id = ?,
              archived_reason = ?,
@@ -651,6 +667,8 @@ export async function restoreResident(params: {
       `UPDATE residents
        SET status = 'active',
            role = 'resident',
+           show_email = 0,
+           show_phone = 0,
            archived_at = NULL,
            archived_by_resident_id = NULL,
            archived_reason = '',
@@ -773,6 +791,19 @@ export async function applyHouseholdPrivacyOverride(params: {
       hh.id
     )
     .run();
+
+  if (params.input.showEmail === false) {
+    await params.db
+      .prepare(`UPDATE residents SET show_email = 0, updated_at = datetime('now') WHERE household_id = ?`)
+      .bind(hh.id)
+      .run();
+  }
+  if (params.input.showPhone === false) {
+    await params.db
+      .prepare(`UPDATE residents SET show_phone = 0, updated_at = datetime('now') WHERE household_id = ?`)
+      .bind(hh.id)
+      .run();
+  }
 
   await recordAuditEvent(params.db, {
     actorResidentId: params.actor.id,

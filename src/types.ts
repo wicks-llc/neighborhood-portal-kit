@@ -21,6 +21,9 @@ export interface ResidentRecord {
   phone: string;
   role: ResidentRole;
   status: LifecycleStatus;
+  show_email: number;
+  show_phone: number;
+  invited_by_resident_id?: string | null;
   verified_at: string | null;
   archived_at?: string | null;
   archived_by_resident_id?: string | null;

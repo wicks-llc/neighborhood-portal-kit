@@ -907,6 +907,50 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 .adm-mini-btn:hover { background: var(--surface-hover); }
 .adm-mini-btn--danger { border-color: var(--err-border); color: var(--err-ink); background: var(--err-bg); }
 .prof-consent-note { font-size: 0.84rem; color: var(--muted); line-height: 1.45; }
+.hh-invite-drawer { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; }
+.hh-invite-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--display);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 6px 2px;
+}
+.hh-invite-summary::-webkit-details-marker { display: none; }
+.hh-invite-summary::after { content: "+"; font-family: var(--mono); font-size: 1.1rem; color: var(--link); }
+.hh-invite-drawer[open] .hh-invite-summary::after { content: "−"; color: var(--sun-ink); }
+.hh-invite-body { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; }
+.hh-members-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hh-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.hh-member-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hh-member-name { font-size: 0.88rem; font-weight: 700; color: var(--ink); }
+.hh-member-email { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.hh-member-badge {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hh-invite-note { font-size: 0.83rem; color: var(--muted); line-height: 1.46; }
 .req-row { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--bg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .log-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .log-table th, .log-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--hair); vertical-align: top; }

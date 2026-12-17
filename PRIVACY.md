@@ -18,8 +18,8 @@ Public pages use `noindex, nofollow` (when `privacy.robotsNoIndex` is enabled) a
 
 Deployments store only what is needed to verify neighbors, run the opt-in directory, and deliver chosen alerts:
 
-- Household record: street address, display name, optional committee and note, and four independent visibility switches (directory list, map pin, email, phone)
-- Resident record: name, email, optional phone, role (`resident`, `board`, `admin`), and active/archived status
+- Household record: street address, display name, optional committee and note, and directory/map visibility switches
+- Resident record: name, email, optional phone, individual email/phone sharing switches, role (`resident`, `board`, `admin`), and active/archived status
 - Alert settings: chosen pace, email/push toggles, overnight silence window, push device endpoints, and one-click unsubscribe token
 - Security and governance records: hashed sessions, short-lived sign-in codes, rate-limit counters, 90-day delivery logs, and an immutable admin audit log
 
@@ -28,7 +28,7 @@ This database is separate from official HOA records. Changing an email, phone nu
 ## Consent, control, and removal
 
 - Directory sharing is opt-in. New households stay hidden until a resident opts in or confirms consent on an access request.
-- Every household controls its own visibility switches in `My privacy`. Site admins can suppress visibility for safety, but the server blocks admins from turning visibility on for another household.
+- Every household controls its directory and map switches in `My privacy`, and each adult at the same address controls their own email/phone sharing switches and alert settings. Signed-in residents can invite another adult at their address (up to 6 active accounts, contact sharing off by default, recorded in the admin audit log). Site admins can suppress visibility for safety, but the server blocks admins from turning visibility on for another household.
 - Every alert email includes a one-click unsubscribe link that works without signing in. Browser push notifications can be muted in one click, and `Sign out all devices` revokes every active session immediately.
 - When a resident moves out or requests removal, a site admin offboards the record, which revokes sessions and push devices, stops emails, and hides the household. Residents can also request full removal of personal contact fields from their neighborhood steward.
 

@@ -45,8 +45,8 @@
     <h2>What resident data is stored</h2>
     <p>Behind resident sign-in, the private database stores only what is needed to verify neighbors, run the opt-in directory, and send chosen alerts:</p>
     <ul>
-      <li>Household record: street address, display name, optional committee or neighbor note, and four independent privacy switches (directory list, map pin, email, phone).</li>
-      <li>Resident record: name, email address, optional phone number, role, and active or archived status.</li>
+      <li>Household record: street address, display name, optional committee or neighbor note, and directory/map visibility switches.</li>
+      <li>Resident record: name, email address, optional phone number, individual email and phone sharing switches, role, and active or archived status.</li>
       <li>Alert settings: chosen notification pace, email and browser push switches, overnight silence window, push device endpoints, and a one-click unsubscribe token.</li>
       <li>Security records: hashed sessions, 15-minute sign-in codes, rate-limit counters, 90-day delivery logs, and an immutable admin audit log.</li>
     </ul>
@@ -54,7 +54,7 @@
 
     <h2>Your choices and removal</h2>
     <ul>
-      <li>Directory visibility is opt-in. New households remain hidden until a resident opts in, and each household controls all four visibility toggles under <strong>My privacy</strong>.</li>
+      <li>Directory visibility is opt-in. New households remain hidden until a resident opts in, each adult at the same address controls their own email and phone switches under <strong>My privacy</strong>, and signed-in residents can invite another adult at their address (contact sharing starts off and every invite is logged in the admin audit log).</li>
       <li>Site admins can turn visibility off for safety, but the system blocks admins from turning directory sharing on for another household.</li>
       <li>Every alert email includes a one-click unsubscribe link that works without signing in. Browser alerts can be muted in one click, and <strong>Sign out all devices</strong> ends every active session immediately.</li>
       <li>Moved out or want your record removed? Email <a href="mailto:{{MAIL_FROM}}">{{MAIL_FROM}}</a> or contact a site steward to archive your account immediately or remove personal contact fields.</li>

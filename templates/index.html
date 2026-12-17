@@ -625,6 +625,7 @@
             <option value="privacy.overridden">Privacy overrides</option>
             <option value="resident.offboarded">Resident offboardings</option>
             <option value="resident.restored">Resident restores</option>
+            <option value="household.member_invited">Household invites</option>
             <option value="household.offboarded">Household offboardings</option>
           </select>
           <button class="btn-ghost" type="button" id="adm-audit-refresh">Refresh</button>
@@ -727,49 +728,76 @@
       </div>
     </form>
 
-    <!-- VIEW C: SIGNED IN (MY HOME & PRIVACY + SIGN OUT) -->
-    <form id="auth-view-profile" class="field-stack" hidden>
-      <div class="signed-badge">
-        <span class="auth-dot"></span>
-        <span id="prof-account-summary"></span>
-      </div>
-      <div class="field-group">
-        <label for="prof-display-name">Household name in directory</label>
-        <input class="field-input" id="prof-display-name" required>
-      </div>
-      <div class="field-row-2">
+    <!-- VIEW C: SIGNED IN (MY HOME & PRIVACY + HOUSEHOLD ACCESS + SIGN OUT) -->
+    <div id="auth-view-profile" class="field-stack" hidden>
+      <form id="profile-save-form" class="field-stack">
+        <div class="signed-badge">
+          <span class="auth-dot"></span>
+          <span id="prof-account-summary"></span>
+        </div>
         <div class="field-group">
-          <label for="prof-committee">Committee (optional)</label>
-          <select class="field-select" id="prof-committee">
+          <label for="prof-display-name">Household name in directory</label>
+          <input class="field-input" id="prof-display-name" required>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label for="prof-committee">Committee (optional)</label>
+            <select class="field-select" id="prof-committee">
 {{COMMITTEE_OPTIONS_HTML}}
-          </select>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="prof-phone">My phone (optional)</label>
+            <input class="field-input" id="prof-phone" type="tel">
+          </div>
         </div>
         <div class="field-group">
-          <label for="prof-phone">Phone (optional)</label>
-          <input class="field-input" id="prof-phone" type="tel">
+          <label for="prof-bio">Neighbor note (optional)</label>
+          <textarea class="field-textarea" id="prof-bio" style="min-height:76px;" placeholder="e.g. Happy to share garden cuttings or walk dogs nearby"></textarea>
         </div>
-      </div>
-      <div class="field-group">
-        <label for="prof-bio">Neighbor note (optional)</label>
-        <textarea class="field-textarea" id="prof-bio" style="min-height:76px;" placeholder="e.g. Happy to share garden cuttings or walk dogs nearby"></textarea>
-      </div>
-      <div id="prof-privacy-lock-note" class="status-msg is-err" hidden>Directory visibility for your household is locked by a site admin. Contact the Board before turning switches back on.</div>
-      <p class="prof-consent-note" id="prof-consent-note">Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.</p>
-      <div class="field-stack" style="gap:8px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
-        <label class="toggle-label"><input type="checkbox" id="prof-show-dir"><span>Show my household in the private resident directory</span></label>
-        <label class="toggle-label"><input type="checkbox" id="prof-show-map"><span>Show our home pin on the signed-in neighbor map</span></label>
-        <label class="toggle-label"><input type="checkbox" id="prof-show-email"><span>Share my email with signed-in neighbors</span></label>
-        <label class="toggle-label"><input type="checkbox" id="prof-show-phone"><span>Share my phone number with signed-in neighbors</span></label>
-      </div>
-      <div id="prof-status" class="status-msg" role="status" aria-live="polite" hidden></div>
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;">
-        <button class="btn-portal btn-portal--pine" type="submit">Save privacy settings</button>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <button class="btn-ghost" type="button" id="logout-all-btn">Sign out all devices</button>
-          <button class="btn-ghost" type="button" id="logout-btn">Sign out</button>
+        <div id="prof-privacy-lock-note" class="status-msg is-err" hidden>Directory visibility for your household is locked by a site admin. Contact the Board before turning switches back on.</div>
+        <p class="prof-consent-note" id="prof-consent-note">Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.</p>
+        <div class="field-stack" style="gap:8px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
+          <label class="toggle-label"><input type="checkbox" id="prof-show-dir"><span>Show my household in the private resident directory</span></label>
+          <label class="toggle-label"><input type="checkbox" id="prof-show-map"><span>Show our home pin on the signed-in neighbor map</span></label>
+          <label class="toggle-label"><input type="checkbox" id="prof-show-email"><span>Share my email with signed-in neighbors</span></label>
+          <label class="toggle-label"><input type="checkbox" id="prof-show-phone"><span>Share my phone number with signed-in neighbors</span></label>
         </div>
-      </div>
-    </form>
+        <div id="prof-status" class="status-msg" role="status" aria-live="polite" hidden></div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;">
+          <button class="btn-portal btn-portal--pine" type="submit">Save privacy settings</button>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button class="btn-ghost" type="button" id="logout-all-btn">Sign out all devices</button>
+            <button class="btn-ghost" type="button" id="logout-btn">Sign out</button>
+          </div>
+        </div>
+      </form>
+
+      <details class="hh-invite-drawer" id="hh-invite-drawer">
+        <summary class="hh-invite-summary">Household sign-in access (<span id="hh-member-count">1</span>)</summary>
+        <div class="hh-invite-body">
+          <ul class="hh-members-list" id="hh-members-list" aria-label="Adults with sign-in access at your address"></ul>
+          <p id="hh-invite-blocked-note" class="hh-invite-note" hidden></p>
+          <form id="hh-invite-form" class="field-stack">
+            <p class="hh-invite-note">Invite a spouse, partner, or other adult at your address. They get their own sign-in, alert pace, and email/phone switches (hidden by default). Every invite is recorded in the site audit log.</p>
+            <div class="field-row-2">
+              <div class="field-group">
+                <label for="hh-invite-name">Full name</label>
+                <input class="field-input" id="hh-invite-name" required minlength="2" maxlength="80" placeholder="First &amp; last name">
+              </div>
+              <div class="field-group">
+                <label for="hh-invite-email">Email</label>
+                <input class="field-input" id="hh-invite-email" type="text" inputmode="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="partner@example.com">
+              </div>
+            </div>
+            <div id="hh-invite-status" class="status-msg" role="status" aria-live="polite" hidden></div>
+            <div>
+              <button class="btn-portal" type="submit" id="hh-invite-btn">Add adult to my household</button>
+            </div>
+          </form>
+        </div>
+      </details>
+    </div>
   </div>
 </div>
 

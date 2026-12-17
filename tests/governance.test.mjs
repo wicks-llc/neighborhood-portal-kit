@@ -76,10 +76,10 @@ async function seedResident({
 
   await db
     .prepare(
-      `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'manual')`
+      `INSERT INTO residents (id, household_id, full_name, email, phone, show_email, show_phone, role, status, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`
     )
-    .bind(id, householdId, fullName, email.toLowerCase(), phone, role, status)
+    .bind(id, householdId, fullName, email.toLowerCase(), phone, showEmail, showPhone, role, status)
     .run();
 }
 
@@ -628,7 +628,15 @@ test('6. Roster CSV column parsing fix, dry-run diff preview, turnover hygiene, 
   const buyerDir = await api('/api/directory', { cookie: buyerCookie });
   const buyerHome = buyerDir.data.households.find((h) => h.addressLine === '420 Timberline Ln');
   assert.ok(buyerHome);
-  assert.deepEqual(buyerHome.emails, ['buyer@example.org']);
+  assert.deepEqual(buyerHome.emails, []);
+  await api('/api/directory/me', {
+    method: 'PATCH',
+    cookie: buyerCookie,
+    body: { showEmail: true },
+  });
+  const buyerDirOptIn = await api('/api/directory', { cookie: buyerCookie });
+  const buyerHomeOptIn = buyerDirOptIn.data.households.find((h) => h.addressLine === '420 Timberline Ln');
+  assert.deepEqual(buyerHomeOptIn.emails, ['buyer@example.org']);
 
   // Access request opt-in boundary + double-review guard
   const reqAccess = await api('/api/auth/request-access', {
@@ -824,4 +832,172 @@ test('7. Partial household offboard, household offboard last-admin guard, CSV ar
     }
   }
   assert.equal(hit429, true);
+});
+
+test('8. Multi-adult household: per-person email/phone privacy and guarded self-service invites', async () => {
+  await db.prepare(`DELETE FROM rate_limits`).run();
+
+  const unauthInvite = await api('/api/household/invite', {
+    method: 'POST',
+    body: { fullName: 'Unauth Guest', email: 'unauth-guest@example.org' },
+  });
+  assert.equal(unauthInvite.status, 401);
+
+  await seedResident({
+    id: 'res_multi_a',
+    householdId: 'hh_multi_1',
+    fullName: 'Sam Neighbor',
+    email: 'sam@example.org',
+    phone: '+19375550141',
+    role: 'resident',
+    addressLine: '218 Maple Ln',
+    streetName: 'Maple Ln',
+    streetNumber: '218',
+    showInDirectory: 1,
+    showOnMap: 1,
+    showEmail: 1,
+    showPhone: 1,
+  });
+
+  const adminCookie = await createSignedCookieForEmail('bob@example.org');
+  const samCookie = await createSignedCookieForEmail('sam@example.org');
+
+  const invRes = await api('/api/household/invite', {
+    method: 'POST',
+    cookie: samCookie,
+    body: { fullName: 'Morgan Neighbor', email: 'morgan@example.org' },
+  });
+  assert.equal(invRes.status, 201);
+  assert.equal(invRes.data.ok, true);
+  assert.equal(invRes.data.member.email, 'morgan@example.org');
+
+  const morganRow = await db
+    .prepare(`SELECT household_id, role, status, show_email, show_phone, source, invited_by_resident_id FROM residents WHERE email = 'morgan@example.org'`)
+    .first();
+  assert.equal(morganRow.household_id, 'hh_multi_1');
+  assert.equal(morganRow.role, 'resident');
+  assert.equal(morganRow.status, 'active');
+  assert.equal(morganRow.show_email, 0);
+  assert.equal(morganRow.show_phone, 0);
+  assert.equal(morganRow.source, 'household_invite');
+  assert.equal(morganRow.invited_by_resident_id, 'res_multi_a');
+
+  const inviteAudit = await db
+    .prepare(`SELECT action, actor_email, target_type FROM admin_audit_log WHERE action = 'household.member_invited' ORDER BY created_at DESC LIMIT 1`)
+    .first();
+  assert.ok(inviteAudit);
+  assert.equal(inviteAudit.actor_email, 'sam@example.org');
+  assert.equal(inviteAudit.target_type, 'resident');
+
+  const samMe = await api('/api/auth/me', { cookie: samCookie });
+  assert.equal(samMe.status, 200);
+  assert.equal(samMe.data.resident.showEmail, true);
+  assert.equal(samMe.data.resident.showPhone, true);
+  assert.equal(samMe.data.household.members.length, 2);
+
+  const dir1 = await api('/api/directory', { cookie: adminCookie });
+  const multiHome1 = dir1.data.households.find((h) => h.id === 'hh_multi_1');
+  assert.ok(multiHome1);
+  assert.deepEqual(multiHome1.emails, ['sam@example.org']);
+  assert.deepEqual(multiHome1.phones, ['(937) 555-0141']);
+
+  const morganCookie = await createSignedCookieForEmail('morgan@example.org');
+  const morganMe = await api('/api/auth/me', { cookie: morganCookie });
+  assert.equal(morganMe.data.resident.showEmail, false);
+  assert.equal(morganMe.data.resident.showPhone, false);
+
+  const morganUpdate = await api('/api/directory/me', {
+    method: 'PATCH',
+    cookie: morganCookie,
+    body: { phone: '+19375550142', showEmail: true, showPhone: true },
+  });
+  assert.equal(morganUpdate.status, 200);
+
+  const samHideEmail = await api('/api/directory/me', {
+    method: 'PATCH',
+    cookie: samCookie,
+    body: { showEmail: false },
+  });
+  assert.equal(samHideEmail.status, 200);
+
+  const dir2 = await api('/api/directory', { cookie: adminCookie });
+  const multiHome2 = dir2.data.households.find((h) => h.id === 'hh_multi_1');
+  assert.deepEqual(multiHome2.emails, ['morgan@example.org']);
+  assert.deepEqual(multiHome2.phones.sort(), ['(937) 555-0141', '(937) 555-0142']);
+
+  const adminLock = await api('/api/admin/households/hh_multi_1/privacy', {
+    method: 'PATCH',
+    cookie: adminCookie,
+    body: {
+      showEmail: false,
+      showPhone: false,
+      privacyLocked: true,
+      reason: 'Safety suppression test for multi-adult home',
+    },
+  });
+  assert.equal(adminLock.status, 200);
+
+  const dirLocked = await api('/api/directory', { cookie: samCookie });
+  const multiLocked = dirLocked.data.households.find((h) => h.id === 'hh_multi_1');
+  assert.deepEqual(multiLocked.emails, []);
+  assert.deepEqual(multiLocked.phones, []);
+
+  const morganBlocked = await api('/api/directory/me', {
+    method: 'PATCH',
+    cookie: morganCookie,
+    body: { showEmail: true },
+  });
+  assert.equal(morganBlocked.status, 403);
+
+  const lockedInvite = await api('/api/household/invite', {
+    method: 'POST',
+    cookie: samCookie,
+    body: { fullName: 'Third Adult', email: 'third@example.org' },
+  });
+  assert.equal(lockedInvite.status, 403);
+
+  await api('/api/admin/households/hh_multi_1/privacy', {
+    method: 'PATCH',
+    cookie: adminCookie,
+    body: { privacyLocked: false, reason: 'Unlock household for guardrail tests' },
+  });
+
+  const dupSame = await api('/api/household/invite', {
+    method: 'POST',
+    cookie: samCookie,
+    body: { fullName: 'Morgan Again', email: 'morgan@example.org' },
+  });
+  assert.equal(dupSame.status, 409);
+
+  const dupOtherHh = await api('/api/household/invite', {
+    method: 'POST',
+    cookie: samCookie,
+    body: { fullName: 'Bob Elsewhere', email: 'bob@example.org' },
+  });
+  assert.equal(dupOtherHh.status, 409);
+
+  const archivedInvite = await api('/api/household/invite', {
+    method: 'POST',
+    cookie: samCookie,
+    body: { fullName: 'Pat Archived', email: 'pat@example.org' },
+  });
+  assert.equal(archivedInvite.status, 409);
+
+  for (let i = 3; i <= 6; i++) {
+    await db.prepare(`DELETE FROM rate_limits WHERE bucket_key LIKE 'hh_invite_%'`).run();
+    const r = await api('/api/household/invite', {
+      method: 'POST',
+      cookie: samCookie,
+      body: { fullName: `Adult ${i}`, email: `adult${i}@example.org` },
+    });
+    assert.equal(r.status, 201, `Expected adult ${i} to succeed`);
+  }
+
+  await db.prepare(`DELETE FROM rate_limits WHERE bucket_key LIKE 'hh_invite_%'`).run();
+  const capRes = await api('/api/household/invite', {
+    method: 'POST',
+    cookie: samCookie,
+    body: { fullName: 'Adult 7', email: 'adult7@example.org' },
+  });
+  assert.equal(capRes.status, 409);
 });

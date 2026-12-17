@@ -226,6 +226,68 @@ export function buildLoginEmail(
   return { subject, text, html };
 }
 
+export function buildHouseholdInviteEmail(
+  origin: string,
+  inviterName: string,
+  addressLine: string,
+  config: SiteConfig = SITE_CONFIG
+): { subject: string; text: string; html: string } {
+  const siteName = config.name;
+  const stateZip = config.stateZip || config.cityState;
+  const portalName = config.officialPortal?.name || 'official HOA';
+  const hostLabel = (() => {
+    try {
+      return new URL(origin).host;
+    } catch {
+      return origin;
+    }
+  })();
+  const palette = config.theme?.light || {};
+  const bg = palette.bg || '#F3F6FA';
+  const paper = palette.paper || '#FFFFFF';
+  const line = palette.line || '#D2DFEC';
+  const hair = palette.hair || '#E2E9EC';
+  const ink = palette.ink || '#0B253C';
+  const body = palette.body || '#23384A';
+  const muted = palette.muted || '#4A6073';
+  const primary = palette.navy || '#0C3B60';
+
+  const subject = `${inviterName} added you to ${siteName}`;
+  const text = [
+    'Hi neighbor,',
+    '',
+    `${inviterName} added your email to your household (${addressLine}) on ${siteName} (${origin}), our neighbor-run guide and private directory (separate from ${portalName} billing).`,
+    '',
+    'Your email and phone number stay hidden from other neighbors by default until you sign in and choose to share them. You also get your own sign-in and alert preferences.',
+    '',
+    `Sign in anytime with your email at: ${origin}`,
+    '',
+    "If you weren't expecting this or want your email removed, reply to this message or contact a site steward.",
+    '',
+    `${siteName} · ${stateZip}`,
+  ].join('\n');
+
+  const html = `
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:24px;background:${bg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${ink};">
+  <div style="max-width:540px;margin:0 auto;background:${paper};border:1px solid ${line};border-radius:10px;padding:28px;">
+    <h1 style="margin:0 0 12px;font-size:20px;color:${primary};">You've been added to ${escapeHtml(siteName)}</h1>
+    <p style="margin:0 0 14px;font-size:15px;line-height:1.58;color:${body};"><strong>${escapeHtml(inviterName)}</strong> added your email to your household (<strong>${escapeHtml(addressLine)}</strong>) on our neighbor-run site at ${escapeHtml(hostLabel)} (separate from ${escapeHtml(portalName)} billing).</p>
+    <p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:${body};">Your email and phone stay hidden from other neighbors until you sign in and opt in. You can pick your own alert pace and sign in anytime with a 6-digit email code.</p>
+    <p style="margin:0 0 22px;text-align:center;">
+      <a href="${escapeHtml(origin)}" style="display:inline-block;background:${primary};color:#FFFFFF;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:7px;">Open ${escapeHtml(siteName)}</a>
+    </p>
+    <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:${muted};">Didn't expect this or want your email removed? Reply to this email and a site steward will take care of it.</p>
+    <hr style="border:0;border-top:1px solid ${hair};margin:16px 0 12px;">
+    <p style="margin:0;font-size:12px;color:${muted};">${escapeHtml(siteName)} &middot; ${escapeHtml(stateZip)} &middot; <a href="${escapeHtml(origin)}" style="color:${primary};">${escapeHtml(hostLabel)}</a></p>
+  </div>
+</body>
+</html>`.trim();
+
+  return { subject, text, html };
+}
+
 export function buildUpdateEmail(
   origin: string,
   update: UpdateRecord,

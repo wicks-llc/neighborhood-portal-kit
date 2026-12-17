@@ -1385,8 +1385,57 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   let lastFocusedBeforeModal = null;
 
   function getModalFocusables() {
-    return Array.from(authModal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    return Array.from(authModal.querySelectorAll('a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
       .filter((el) => el.offsetParent !== null);
+  }
+
+  function renderHouseholdMembers() {
+    const listEl = document.getElementById("hh-members-list");
+    const countEl = document.getElementById("hh-member-count");
+    const inviteForm = document.getElementById("hh-invite-form");
+    const blockedNote = document.getElementById("hh-invite-blocked-note");
+    if (!listEl || !countEl) return;
+
+    const h = authState.household || {};
+    const members = Array.isArray(h.members) ? h.members : [];
+    countEl.textContent = String(members.length || 1);
+
+    if (members.length === 0) {
+      listEl.innerHTML = "";
+    } else {
+      listEl.innerHTML = members
+        .map((m) => {
+          const shareParts = [];
+          if (m.showEmail) shareParts.push("email shared");
+          if (m.showPhone) shareParts.push("phone shared");
+          const shareLabel = shareParts.length ? shareParts.join(" · ") : "contact private";
+          return (
+            '<li class="hh-member-row">' +
+            '<div class="hh-member-meta">' +
+            '<span class="hh-member-name">' + escapeHtml(m.fullName) + (m.isYou ? " (You)" : "") + "</span>" +
+            '<span class="hh-member-email">' + escapeHtml(m.email) + "</span>" +
+            "</div>" +
+            '<span class="hh-member-badge">' + escapeHtml(shareLabel) + "</span>" +
+            "</li>"
+          );
+        })
+        .join("");
+    }
+
+    if (inviteForm && blockedNote) {
+      if (h.privacyLocked) {
+        inviteForm.hidden = true;
+        blockedNote.textContent = "Adding household members is paused while directory visibility is locked by a site admin.";
+        blockedNote.hidden = false;
+      } else if (members.length >= 6) {
+        inviteForm.hidden = true;
+        blockedNote.textContent = "This household already has the maximum of 6 active adult accounts. Contact a site admin if you need a change.";
+        blockedNote.hidden = false;
+      } else {
+        inviteForm.hidden = false;
+        blockedNote.hidden = true;
+      }
+    }
   }
 
   function openAuthModal(mode) {
@@ -1397,6 +1446,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     document.getElementById("login-status").hidden = true;
     document.getElementById("req-status").hidden = true;
     document.getElementById("prof-status").hidden = true;
+    const inviteStatusEl = document.getElementById("hh-invite-status");
+    if (inviteStatusEl) inviteStatusEl.hidden = true;
 
     if (authState.authenticated && mode !== "login") {
       document.getElementById("auth-modal-title").textContent = "My home & privacy";
@@ -1411,12 +1462,19 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("prof-bio").value = h.bioNote || "";
       document.getElementById("prof-show-dir").checked = Boolean(h.showInDirectory);
       document.getElementById("prof-show-map").checked = Boolean(h.showOnMap);
-      document.getElementById("prof-show-email").checked = Boolean(h.showEmail);
-      document.getElementById("prof-show-phone").checked = Boolean(h.showPhone);
+      document.getElementById("prof-show-email").checked = Boolean(
+        authState.resident.showEmail !== undefined ? authState.resident.showEmail : h.showEmail
+      );
+      document.getElementById("prof-show-phone").checked = Boolean(
+        authState.resident.showPhone !== undefined ? authState.resident.showPhone : h.showPhone
+      );
       document.getElementById("prof-privacy-lock-note").hidden = !h.privacyLocked;
       document.getElementById("prof-consent-note").textContent = h.privacyConsentedAt
-        ? "Privacy consent recorded (" + h.privacyConsentedAt.slice(0, 10) + "). Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account."
-        : "Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.";
+        ? "Privacy consent recorded (" + h.privacyConsentedAt.slice(0, 10) + "). Only signed-in neighbors ever see directory entries. Email and phone switches apply only to your own account. Changes here only update this site, not your official HOA billing account."
+        : "Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Email and phone switches apply only to your own account. Changes here only update this site, not your official HOA billing account.";
+      const drawer = document.getElementById("hh-invite-drawer");
+      if (drawer) drawer.open = false;
+      renderHouseholdMembers();
       viewProfile.hidden = false;
     } else if (mode === "request") {
       document.getElementById("auth-modal-title").textContent = "Request resident access";
@@ -1549,7 +1607,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     }
   });
 
-  document.getElementById("auth-view-profile").addEventListener("submit", async (e) => {
+  document.getElementById("profile-save-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const statusEl = document.getElementById("prof-status");
     try {
@@ -1568,12 +1626,46 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         })
       });
       await refreshSession();
+      renderHouseholdMembers();
       if (mapMode === "directory") await loadDirectory();
       showStatus(statusEl, "Privacy & directory profile saved.", "ok");
     } catch (err) {
       showStatus(statusEl, err.message, "err");
     }
   });
+
+  const hhInviteForm = document.getElementById("hh-invite-form");
+  if (hhInviteForm) {
+    hhInviteForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById("hh-invite-name");
+      const emailInput = document.getElementById("hh-invite-email");
+      const statusEl = document.getElementById("hh-invite-status");
+      const btn = document.getElementById("hh-invite-btn");
+      btn.disabled = true;
+      btn.textContent = "Adding...";
+      try {
+        const res = await api("/api/household/invite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: nameInput.value.trim(),
+            email: emailInput.value.trim()
+          })
+        });
+        nameInput.value = "";
+        emailInput.value = "";
+        await refreshSession();
+        renderHouseholdMembers();
+        showStatus(statusEl, res.message || "Household member added.", "ok");
+      } catch (err) {
+        showStatus(statusEl, err.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Add adult to my household";
+      }
+    });
+  }
 
   document.getElementById("logout-btn").addEventListener("click", async () => {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});

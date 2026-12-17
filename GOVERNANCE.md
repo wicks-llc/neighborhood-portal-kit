@@ -9,7 +9,8 @@ Every active resident record in D1 holds one role (`resident`, `board`, or `admi
 | Capability | Resident | Board | Admin |
 |---|---|---|---|
 | View private directory and map pins | Yes | Yes | Yes |
-| Edit own household profile and privacy toggles | Yes | Yes | Yes |
+| Edit own household profile and per-person email/phone switches | Yes | Yes | Yes |
+| Invite another adult to own household (capped at 6, audited) | Yes | Yes | Yes |
 | Manage own alert frequency and push devices | Yes | Yes | Yes |
 | Sign out all own devices (`POST /api/auth/logout-all`) | Yes | Yes | Yes |
 | View Admin stats, delivery logs, roster, and audit log | No | Yes | Yes |
@@ -40,7 +41,7 @@ Follow this sequence whenever board officers rotate or a volunteer site steward 
 
 ## Resident onboarding and offboarding
 
-New residents join either through an HOA roster CSV import or through the self-service `Request resident access` form. Access requests require review by a `board` or `admin` user against current property records before approval.
+New residents join through an HOA roster CSV import, an admin-approved `Request resident access` submission, or a self-service household invite (`POST /api/household/invite`) sent by an existing active adult at the same address. Household invites always create `resident` accounts with `show_email = 0` and `show_phone = 0`, enforce a cap of 6 active adults per household, reject emails already in use or previously archived, and log `household.member_invited` in `admin_audit_log`. Access requests require review by a `board` or `admin` user against current property records before approval.
 
 When a resident moves out or requests removal:
 
