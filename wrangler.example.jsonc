@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Replace worker name and D1 database details via `npm run setup` (which writes gitignored wrangler.jsonc).
+  "name": "oakridge-commons",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  // Uncomment and replace with your association's custom domain before production deployment:
+  // "routes": [
+  //   { "pattern": "oakridgecommons.example.org", "custom_domain": true },
+  //   { "pattern": "www.oakridgecommons.example.org", "custom_domain": true }
+  // ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/podcast.xml", "/assets/*.mp3"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "oakridge-commons-db",
+      // `npm run setup` creates your remote D1 database and fills in `database_id` in wrangler.jsonc.
+      "migrations_dir": "migrations"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "vars": {
+    "SITE_NAME": "Oakridge Commons",
+    "SITE_SHORT_NAME": "Oakridge",
+    "SITE_CITY": "Cedarville, OH",
+    "PUBLIC_ORIGIN": "https://oakridgecommons.example.org",
+    "MAIL_FROM": "hello@oakridgecommons.example.org",
+    "MAIL_FROM_NAME": "Oakridge Commons",
+    "VAPID_SUBJECT": "mailto:hello@oakridgecommons.example.org",
+    "TIMEZONE": "America/New_York",
+    "ROBOTS_NOINDEX": "true"
+  }
+}

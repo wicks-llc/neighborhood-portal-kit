@@ -1,0 +1,15 @@
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+wrangler.jsonc
+wrangler.*.jsonc
+!wrangler.example.jsonc
+*.sqlite
+*.db
+private/
+data/*.csv
+data/*.json
+*.local.sql
+.DS_Store
+dist/

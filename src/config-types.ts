@@ -1,0 +1,269 @@
+export interface StreetSegmentConfig {
+  canonical: string;
+  aliases: string[];
+  minNum: number;
+  maxNum: number;
+  start: [number, number];
+  end: [number, number];
+  perpLat: number;
+  perpLng: number;
+}
+
+export interface SpotConfig {
+  num: string | null;
+  color: string;
+  ico: string;
+  pillLabel: string;
+  coords: [number, number];
+  zoom: number;
+  photo: string;
+  photoCap: string;
+  photoYear: string;
+  tag: string;
+  name: string;
+  owner: string;
+  contactText: string;
+  contactHref: string;
+  detailHtml: string;
+  season: string;
+  liveKind:
+    | 'alley_snow'
+    | 'roads_dusk'
+    | 'soil_planting'
+    | 'pond_rain'
+    | 'parks_soil_air'
+    | 'outdoor_hours'
+    | 'trail_wind'
+    | 'home_weather';
+}
+
+export interface FridgeDateConfig {
+  id: string;
+  whenHtml: string;
+  title: string;
+  desc: string;
+  icsKey?: string;
+  tagLabel?: string;
+  calendarEvent?: {
+    summary: string;
+    location: string;
+    description: string;
+    start: string;
+    end: string;
+  };
+}
+
+export interface FaqItemConfig {
+  id: string;
+  icon: string;
+  defaultOpen?: boolean;
+  q: string;
+  bodyHtml: string;
+}
+
+export interface LetterWordCue {
+  t: string;
+  s?: number;
+  e?: number;
+  f?: {
+    b?: number;
+    href?: string;
+    ext?: number;
+    punctAfter?: string;
+  };
+}
+
+export interface LetterSentenceCue {
+  id: string;
+  s: number | null;
+  e: number | null;
+  w: LetterWordCue[];
+}
+
+export interface LetterParagraphCue {
+  id: string;
+  sig: boolean;
+  sents: LetterSentenceCue[];
+}
+
+export interface NeighborhoodTranslation {
+  ui?: Record<string, string>;
+  letter?: Array<{
+    p: number;
+    sig?: boolean;
+    segs: Array<{ id: string; html: string }>;
+  }>;
+  faq?: Array<{ q: string; body: string }>;
+  spots?: Record<
+    string,
+    {
+      tag?: string;
+      name?: string;
+      detailHtml?: string;
+      season?: string;
+      pillLabel?: string;
+      photoCap?: string;
+      owner?: string;
+      contactText?: string;
+    }
+  >;
+}
+
+export interface SiteConfig {
+  schemaVersion: number;
+  slug: string;
+  name: string;
+  shortName: string;
+  legalName: string;
+  cityState: string;
+  cityStateLong: string;
+  county: string;
+  stateZip: string;
+  timezone: string;
+  origin: string;
+  mailFrom: string;
+  mailFromName: string;
+  vapidSubject: string;
+  storagePrefix: string;
+  cookiePrefix: string;
+  robotsNoindex: boolean;
+  footer: {
+    builtBy: string;
+    printBy: string;
+  };
+  officialPortal: {
+    name: string;
+    shortUrl: string;
+    feedUrl: string;
+    accountUrl: string;
+    formsUrl: string;
+    resourcesUrl: string;
+  };
+  branding: {
+    logoLight: string;
+    logoDark: string;
+    appleTouchIcon: string;
+    favicon: string;
+    podcastCover: string;
+    heroPhoto: {
+      src: string;
+      alt: string;
+      caption: string;
+      season: string;
+    };
+  };
+  theme: {
+    themeColor: string;
+    light: Record<string, string>;
+    dark: Record<string, string>;
+  };
+  languages: string[];
+  committees: string[];
+  location: {
+    center: [number, number];
+    defaultZoom: number;
+    minZoom: number;
+    maxZoom: number;
+    pinLabelZoom: number;
+    cityStripPattern: string;
+    streets: StreetSegmentConfig[];
+  };
+  geo: {
+    center: [number, number];
+    streets: Array<{ name: string; coords: Array<[number, number]> }>;
+    median: Array<Array<[number, number]>>;
+    alleys: Array<Array<[number, number]>>;
+    ponds: Array<Array<[number, number]>>;
+    greenway: Array<Array<[number, number]>>;
+    trailSpur: Array<Array<[number, number]>>;
+    trailhead: Array<Array<[number, number]>>;
+    recreation: Array<Array<[number, number]>>;
+    woods: Array<Array<[number, number]>>;
+  };
+  telemetry: {
+    lat: number;
+    lon: number;
+    timezone: string;
+    countyLabel: string;
+    trailLabel: string;
+    trailNorthDest: string;
+    snowThresholdInches: number;
+    freezeWatchTempF: number;
+    weatherBarAriaLabel: string;
+    weatherLoadingLabel: string;
+  };
+  notifications: {
+    quietStartHour: number;
+    quietEndHour: number;
+    quietHoursLabel: string;
+    timezoneLabel: string;
+    presets: {
+      essentials: { title: string; tag: string; desc: string; cadence: string };
+      balanced: { title: string; tag: string; desc: string; cadence: string };
+      everything: { title: string; tag: string; desc: string; cadence: string };
+    };
+  };
+  podcast: {
+    enabled: boolean;
+    title: string;
+    description: string;
+    author: string;
+    ownerName: string;
+    ownerEmail: string;
+    coverImage: string;
+    baselineEpisode?: {
+      slug: string;
+      guidPath: string;
+      title: string;
+      description: string;
+      audioUrl: string | null;
+      lengthBytes: number;
+      durationSeconds: number;
+      duration: string;
+      pubDate: string;
+      introCue?: {
+        start: number;
+        end: number;
+        text: Record<string, string>;
+      };
+      sentenceCues?: Record<string, [number, number]>;
+      letterParas?: LetterParagraphCue[];
+    };
+  };
+  seasonal: {
+    slug: string;
+    badge: string;
+    title: string;
+    dateline: string;
+    greeting: string;
+    signature: string;
+    addressPlaceholder: string;
+    archiveHeading: string;
+    archiveItems: Array<{ id: string; html: string }>;
+    paragraphs: Array<{ id: string; html: string }>;
+    fridgeDates: FridgeDateConfig[];
+    printTakeaways: string[];
+  };
+  contacts: {
+    managementName: string;
+    managementShortName: string;
+    managementPhone: string;
+    managementEmail: string;
+    whoToCall: Array<{
+      org: string;
+      sub: string;
+      label: string;
+      href: string;
+      external?: boolean;
+    }>;
+  };
+  spots: Record<string, SpotConfig>;
+  faq: {
+    title: string;
+    noteHtml: string;
+    searchPlaceholder: string;
+    noMatchHtml: string;
+    items: FaqItemConfig[];
+  };
+  translations?: Record<string, NeighborhoodTranslation>;
+}

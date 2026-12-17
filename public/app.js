@@ -1,0 +1,2517 @@
+import { INTRO_CUE, SENTENCE_CUES, LETTER_EN_PARAS } from "/shared/letter-sync.js?v=20261216p";
+import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRANSLATIONS } from "/shared/i18n.js?v=20261216p";
+
+(function () {
+  const CFG = window.SITE_CONFIG || {};
+  const ASSET_V = "20261216p";
+  const MAPLIBRE_V = "6.21.0";
+  const EMPTY_LOCAL_STYLE = { version: 8, sources: {}, layers: [] };
+  const STORAGE_PREFIX = CFG.storagePrefix || "hoa";
+  const DEFAULT_DURATION_SEC = Number(CFG.podcast && CFG.podcast.durationSeconds) || 72;
+  const DEFAULT_DURATION_STR = (CFG.podcast && CFG.podcast.duration) || "01:12";
+  const SPOT_ORDER = CFG.spotOrder || Object.keys(CFG.spots || {});
+  const DEFAULT_SPOT_ID = SPOT_ORDER[0] || "alleys";
+  let GEO = window.SITE_GEO || null;
+  let maplibregl = null;
+  let mapLoadPromise = null;
+  let mapInitPromise = null;
+  let mapInitializedOnce = false;
+  let currentLang = "en";
+  let liveTelemetry = null;
+  let currentSpot = DEFAULT_SPOT_ID;
+  let mapInstance = null;
+  let mapMode = "public";
+  let activeHomeId = null;
+  let dirFilter = "all";
+  let publicMarkers = [];
+  let directoryMarkers = [];
+  let currentBasemap = "streets";
+  let currentStyleKey = "";
+
+  function loadStylesheetOnce(href) {
+    if (document.querySelector('link[data-maplibre-css="1"]')) return Promise.resolve();
+    return new Promise((resolve) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.dataset.maplibreCss = "1";
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      document.head.appendChild(link);
+      setTimeout(resolve, 2500);
+    });
+  }
+
+  function loadScriptOnce(src) {
+    if (window.SITE_GEO) return Promise.resolve(window.SITE_GEO);
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-site-geo="1"]');
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.SITE_GEO), { once: true });
+        existing.addEventListener("error", () => reject(new Error("Could not load neighborhood geometry")), { once: true });
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = src;
+      script.async = true;
+      script.dataset.siteGeo = "1";
+      script.onload = () => resolve(window.SITE_GEO);
+      script.onerror = () => reject(new Error("Could not load neighborhood geometry"));
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureMapDependencies() {
+    if (maplibregl && GEO) return Promise.resolve();
+    if (mapLoadPromise) return mapLoadPromise;
+    mapLoadPromise = Promise.all([
+      loadStylesheetOnce("/shared/maplibre-gl.css?v=" + MAPLIBRE_V),
+      loadScriptOnce("/shared/site-geo.js?v=" + ASSET_V),
+      import("/shared/maplibre-gl.mjs?v=" + MAPLIBRE_V)
+    ]).then(([, geoData, ml]) => {
+      GEO = geoData || window.SITE_GEO;
+      maplibregl = ml;
+      maplibregl.setWorkerUrl("/shared/maplibre-gl-worker.mjs?v=" + MAPLIBRE_V);
+    }).catch((err) => {
+      mapLoadPromise = null;
+      throw err;
+    });
+    return mapLoadPromise;
+  }
+
+  let authState = { authenticated: false, resident: null, household: null, prefs: null };
+  let notifConfig = { vapidPublicKey: null, pushSupported: false, smsActive: false };
+  let directoryHomes = [];
+  let selectedPreset = "balanced";
+
+  // -------------------------------------------------------------------------
+  // HELPERS
+  // -------------------------------------------------------------------------
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({ credentials: "same-origin" }, opts || {}));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
+    return data;
+  }
+
+  const announcer = document.getElementById("sr-announcer");
+  function announce(msg) {
+    if (!announcer || !msg) return;
+    announcer.textContent = "";
+    setTimeout(() => { announcer.textContent = msg; }, 25);
+  }
+  function tr(key) {
+    const dict = UI_STRINGS[currentLang] || UI_STRINGS.en;
+    return dict[key] !== undefined ? dict[key] : (UI_STRINGS.en[key] || "");
+  }
+
+  function showStatus(el, text, kind) {
+    if (!el) return;
+    el.textContent = text;
+    el.className = "status-msg" + (kind === "ok" ? " is-ok" : kind === "err" ? " is-err" : "");
+    el.hidden = false;
+  }
+
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  // -------------------------------------------------------------------------
+  // THEME SWITCHER (AUTO DEFAULT, LIGHT, DARK)
+  // -------------------------------------------------------------------------
+  const themeMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  function applyTheme(pref, persist) {
+    const valid = pref === "light" || pref === "dark" ? pref : "auto";
+    const resolved = valid === "auto" ? (themeMQ && themeMQ.matches ? "dark" : "light") : valid;
+    document.documentElement.setAttribute("data-theme-pref", valid);
+    document.documentElement.setAttribute("data-theme", resolved);
+    if (colorSchemeMeta) colorSchemeMeta.setAttribute("content", valid === "auto" ? "light dark" : resolved);
+    document.querySelectorAll("[data-theme-set]").forEach((b) => {
+      b.setAttribute("aria-pressed", b.dataset.themeSet === valid ? "true" : "false");
+    });
+    if (persist) {
+      try { localStorage.setItem(STORAGE_PREFIX + "_theme", valid); } catch (_) {}
+    }
+    syncMapBasemap();
+  }
+  document.querySelectorAll("[data-theme-set]").forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.themeSet, true));
+  });
+  if (themeMQ && themeMQ.addEventListener) {
+    themeMQ.addEventListener("change", () => {
+      if (document.documentElement.getAttribute("data-theme-pref") === "auto") applyTheme("auto", false);
+    });
+  }
+  applyTheme(document.documentElement.getAttribute("data-theme-pref") || "auto", false);
+
+  const printBtn = document.getElementById("print-sheet-btn");
+  if (printBtn) printBtn.addEventListener("click", () => window.print());
+
+  // Copy podcast RSS feed URL
+  const rssUrl = location.origin + "/podcast.xml";
+  document.querySelectorAll("[data-copy-rss]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const label = btn.querySelector("span") || btn;
+      const orig = label.textContent;
+      const done = () => {
+        label.textContent = tr("rssCopied");
+        announce(tr("rssCopied"));
+        setTimeout(() => { label.textContent = btn.closest(".alerts-layout") ? tr("copyRssFeed") : tr("copyRss"); }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(rssUrl).then(done).catch(() => { prompt("Copy podcast RSS feed URL:", rssUrl); });
+      } else {
+        prompt("Copy podcast RSS feed URL:", rssUrl);
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // TABS & KEYBOARD ROVING NAVIGATION (WAI-ARIA APG)
+  // -------------------------------------------------------------------------
+  const tabs = Array.from(document.querySelectorAll("[data-tab]"));
+  const panels = Array.from(document.querySelectorAll("[data-panel]"));
+  function showTab(id, pushHash, focusTab) {
+    if (id === "admin" && (!authState.authenticated || (authState.resident.role !== "admin" && authState.resident.role !== "board"))) {
+      id = "season";
+    }
+    tabs.forEach((t) => {
+      const active = t.dataset.tab === id;
+      t.setAttribute("aria-selected", active ? "true" : "false");
+      t.setAttribute("tabindex", active ? "0" : "-1");
+      if (active && focusTab) t.focus();
+    });
+    panels.forEach((p) => { p.hidden = p.dataset.panel !== id; });
+    if (pushHash && history.replaceState) history.replaceState(null, "", "#" + id);
+    if (id === "map") {
+      initMapIfNeeded();
+      setTimeout(() => { if (mapInstance) mapInstance.resize(); }, 60);
+    }
+    if (id === "admin") loadAdminOverview();
+    if (id !== "season" && resumeFollowBtn) resumeFollowBtn.hidden = true;
+  }
+  tabs.forEach((t) => {
+    t.addEventListener("click", () => showTab(t.dataset.tab, true, false));
+    t.addEventListener("keydown", (e) => {
+      const visible = tabs.filter((x) => !x.hidden);
+      const idx = visible.indexOf(t);
+      if (idx === -1) return;
+      let next = null;
+      if (e.key === "ArrowRight") next = visible[(idx + 1) % visible.length];
+      else if (e.key === "ArrowLeft") next = visible[(idx - 1 + visible.length) % visible.length];
+      else if (e.key === "Home") next = visible[0];
+      else if (e.key === "End") next = visible[visible.length - 1];
+      if (next) {
+        e.preventDefault();
+        showTab(next.dataset.tab, true, true);
+      }
+    });
+  });
+
+  // Event delegation so translated buttons in Q&A cards work seamlessly
+  document.addEventListener("click", (e) => {
+    const navEl = e.target.closest("[data-nav]");
+    if (navEl) {
+      e.preventDefault();
+      showTab(navEl.dataset.nav, true, false);
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      return;
+    }
+    const dirBtn = e.target.closest("#open-dir-from-faq, [data-open-dir]");
+    if (dirBtn) {
+      showTab("map", true, false);
+      setMapMode("directory");
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      return;
+    }
+    const icsBtn = e.target.closest("[data-ics]");
+    if (icsBtn) {
+      const ev = EV[icsBtn.dataset.ics];
+      if (!ev) return;
+      const tzid = CFG.timezone || "America/New_York";
+      const ics = ["BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","DTSTART;TZID="+tzid+":"+ev.s,"DTEND;TZID="+tzid+":"+ev.e,"SUMMARY:"+ev.t,"LOCATION:"+ev.l,"DESCRIPTION:"+ev.d,"END:VEVENT","END:VCALENDAR"].join("\\r\\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+      a.download = icsBtn.dataset.ics + ".ics";
+      a.click();
+      icsBtn.textContent = tr("addedToCal");
+      announce(tr("addedToCal"));
+      setTimeout(() => { icsBtn.textContent = tr("addToCal"); }, 1800);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // AUDIO PLAYER + SYNCED READ-ALONG HIGHLIGHT + SMART AUTO-SCROLL
+  // -------------------------------------------------------------------------
+  const audio = document.getElementById("letter-audio");
+  const playBtn = document.getElementById("play-toggle");
+  const playIco = document.getElementById("play-ico");
+  const playLbl = document.getElementById("play-label");
+  const clk = document.getElementById("audio-clock");
+  const bar = document.getElementById("audio-bar");
+  const fill = document.getElementById("audio-fill");
+  const speedBtn = document.getElementById("speed-btn");
+  const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75];
+  let speedIdx = 0;
+  function getPlaybackSpeed() { return SPEEDS[speedIdx] || 1; }
+  const introCueEl = document.getElementById("audio-intro-cue");
+  const letterBodyEl = document.getElementById("letter-body");
+  const followBtn = document.getElementById("follow-toggle");
+  const resumeFollowBtn = document.getElementById("resume-follow-btn");
+  const siteHeaderEl = document.getElementById("site-header");
+
+  const prefersReducedMotion = () => Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const fmt = (s) => (isFinite(s) ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : DEFAULT_DURATION_STR);
+
+  let followEnabled = true;
+  let userDetached = false;
+  let autoScrollingUntil = 0;
+  let activeSentId = null;
+  let activeWordEl = null;
+  let rafId = null;
+  let raWordNodes = [];
+  let raSentNodes = [];
+
+  function buildSyncedLetter(lang) {
+    if (!letterBodyEl) return;
+    raWordNodes = [];
+    raSentNodes = [];
+    activeSentId = null;
+    activeWordEl = null;
+    letterBodyEl.innerHTML = "";
+
+    if (lang === "en" || !LETTER_TRANSLATIONS[lang]) {
+      LETTER_EN_PARAS.forEach((para) => {
+        const p = document.createElement("p");
+        if (para.sig) p.className = "letter-sig";
+        para.sents.forEach((sent, sIdx) => {
+          if (sIdx > 0) p.appendChild(document.createTextNode(" "));
+          const sSpan = document.createElement("span");
+          sSpan.dataset.sid = sent.id;
+          if (sent.s !== null && sent.s !== undefined) {
+            sSpan.className = "ra-sent";
+            sSpan.dataset.s = String(sent.s);
+            sSpan.dataset.e = String(sent.e);
+            sSpan.tabIndex = 0;
+            raSentNodes.push({ id: sent.id, s: sent.s, e: sent.e, el: sSpan });
+          }
+          if (sent.html) {
+            sSpan.innerHTML = sent.html;
+          } else {
+            sent.w.forEach((w, wIdx) => {
+              if (wIdx > 0) sSpan.appendChild(document.createTextNode(" "));
+              const wSpan = document.createElement("span");
+              if (w.s !== undefined) {
+                wSpan.className = "ra-word";
+                wSpan.dataset.s = String(w.s);
+                wSpan.dataset.e = String(w.e);
+                raWordNodes.push({ s: w.s, e: w.e, el: wSpan, sid: sent.id });
+              }
+              const f = w.f || {};
+              if (f.href) {
+                const a = document.createElement("a");
+                a.href = f.href;
+                if (f.ext) { a.target = "_blank"; a.rel = "noopener"; }
+                a.textContent = w.t;
+                wSpan.appendChild(a);
+                if (f.punctAfter) wSpan.appendChild(document.createTextNode(f.punctAfter));
+              } else if (f.b) {
+                const strong = document.createElement("strong");
+                strong.textContent = w.t;
+                wSpan.appendChild(strong);
+                if (f.punctAfter) wSpan.appendChild(document.createTextNode(f.punctAfter));
+              } else {
+                wSpan.textContent = w.t;
+              }
+              sSpan.appendChild(wSpan);
+            });
+          }
+          p.appendChild(sSpan);
+        });
+        letterBodyEl.appendChild(p);
+      });
+    } else {
+      const paras = LETTER_TRANSLATIONS[lang];
+      paras.forEach((para) => {
+        const p = document.createElement("p");
+        if (para.sig) p.className = "letter-sig";
+        para.segs.forEach((seg, sIdx) => {
+          if (sIdx > 0) p.appendChild(document.createTextNode(" "));
+          const sSpan = document.createElement("span");
+          sSpan.dataset.sid = seg.id;
+          sSpan.innerHTML = seg.html;
+          const cue = SENTENCE_CUES[seg.id];
+          if (cue) {
+            sSpan.className = "ra-sent";
+            sSpan.dataset.s = String(cue[0]);
+            sSpan.dataset.e = String(cue[1]);
+            sSpan.tabIndex = 0;
+            raSentNodes.push({ id: seg.id, s: cue[0], e: cue[1], el: sSpan });
+          }
+          p.appendChild(sSpan);
+        });
+        letterBodyEl.appendChild(p);
+      });
+    }
+    syncReadAlong(audio ? (audio.currentTime || 0) : 0, false);
+  }
+
+  function seekToTimestamp(sec) {
+    if (!isFinite(sec)) return;
+    userDetached = false;
+    if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+    const target = Math.max(0, sec + 0.01);
+    const startPlay = () => {
+      audio.currentTime = target;
+      audio.playbackRate = getPlaybackSpeed();
+      if (audio.paused) {
+        audio.play().catch(() => {});
+      }
+      renderClock();
+      syncReadAlong(target, true);
+    };
+    if (audio.readyState >= 1) startPlay();
+    else {
+      audio.addEventListener("loadedmetadata", startPlay, { once: true });
+      audio.load();
+    }
+  }
+
+  if (letterBodyEl) {
+    letterBodyEl.addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      const wordEl = e.target.closest(".ra-word");
+      const sentEl = e.target.closest(".ra-sent");
+      const targetEl = wordEl || sentEl;
+      if (!targetEl || targetEl.dataset.s === undefined) return;
+      seekToTimestamp(parseFloat(targetEl.dataset.s));
+    });
+    letterBodyEl.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest("a")) return;
+      const sentEl = e.target.closest(".ra-sent");
+      if (!sentEl || sentEl.dataset.s === undefined) return;
+      e.preventDefault();
+      seekToTimestamp(parseFloat(sentEl.dataset.s));
+    });
+  }
+
+  function scrollIntoReadingBand(el, force) {
+    if (!el || !followEnabled || (userDetached && !force)) return;
+    const seasonPanel = document.getElementById("panel-season");
+    if (seasonPanel && seasonPanel.hidden) return;
+    const rect = el.getBoundingClientRect();
+    const headerPos = siteHeaderEl ? getComputedStyle(siteHeaderEl).position : "static";
+    const headerH = headerPos === "sticky" || headerPos === "fixed" ? siteHeaderEl.getBoundingClientRect().height : 0;
+    const topBound = headerH + 36;
+    const bottomBound = window.innerHeight * 0.68;
+    if (!force && rect.top >= topBound && rect.bottom <= bottomBound) return;
+    const desiredTop = Math.max(headerH + 48, window.innerHeight * 0.34);
+    const targetY = Math.max(0, window.scrollY + rect.top - desiredTop);
+    autoScrollingUntil = performance.now() + 850;
+    window.scrollTo({ top: targetY, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+
+  function markUserDetached() {
+    if (!audio || audio.paused || !followEnabled) return;
+    if (performance.now() < autoScrollingUntil) return;
+    const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
+    if (!activeSentObj) return;
+    const rect = activeSentObj.el.getBoundingClientRect();
+    const offscreen = rect.bottom < 80 || rect.top > window.innerHeight - 60;
+    if (offscreen && !userDetached) {
+      userDetached = true;
+      if (resumeFollowBtn) resumeFollowBtn.hidden = false;
+    }
+  }
+  window.addEventListener("wheel", () => {
+    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil) {
+      setTimeout(markUserDetached, 120);
+    }
+  }, { passive: true });
+  window.addEventListener("touchmove", () => {
+    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil) {
+      setTimeout(markUserDetached, 120);
+    }
+  }, { passive: true });
+  window.addEventListener("scroll", markUserDetached, { passive: true });
+
+  if (followBtn) {
+    followBtn.addEventListener("click", () => {
+      followEnabled = !followEnabled;
+      followBtn.setAttribute("aria-pressed", followEnabled ? "true" : "false");
+      followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+      if (followEnabled) {
+        userDetached = false;
+        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+        const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
+        if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
+      } else if (resumeFollowBtn) {
+        resumeFollowBtn.hidden = true;
+      }
+    });
+  }
+  if (resumeFollowBtn) {
+    resumeFollowBtn.addEventListener("click", () => {
+      userDetached = false;
+      followEnabled = true;
+      if (followBtn) {
+        followBtn.setAttribute("aria-pressed", "true");
+        followBtn.textContent = tr("followOn");
+      }
+      resumeFollowBtn.hidden = true;
+      const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
+      if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
+    });
+  }
+
+  function syncReadAlong(t, allowScroll) {
+    const isPlayingOrMid = Boolean(audio && (!audio.paused || (t > 0.05 && (!isFinite(audio.duration) || t < audio.duration - 0.1))));
+    if (letterBodyEl) letterBodyEl.classList.toggle("is-playing", isPlayingOrMid);
+
+    // Intro cue banner during 1.45s -> 13.45s
+    if (introCueEl) {
+      if (isPlayingOrMid && t >= INTRO_CUE.start && t <= INTRO_CUE.end) {
+        introCueEl.textContent = INTRO_CUE.text[currentLang] || INTRO_CUE.text.en;
+        introCueEl.hidden = false;
+      } else {
+        introCueEl.hidden = true;
+      }
+    }
+
+    // Find active sentence (keep tiny lookahead grace of 0.08s so pauses feel natural)
+    let matchedSent = null;
+    if (isPlayingOrMid) {
+      for (let i = 0; i < raSentNodes.length; i++) {
+        const s = raSentNodes[i];
+        if (t >= s.s - 0.06 && t <= s.e + 0.45) {
+          matchedSent = s;
+        }
+      }
+    }
+
+    const prevSentId = activeSentId;
+    activeSentId = matchedSent ? matchedSent.id : null;
+    raSentNodes.forEach((s) => {
+      s.el.classList.toggle("is-active", s.id === activeSentId);
+    });
+
+    // Word-level highlighting in English
+    let matchedWord = null;
+    if (currentLang === "en" && isPlayingOrMid) {
+      for (let i = 0; i < raWordNodes.length; i++) {
+        const w = raWordNodes[i];
+        const isNow = t >= w.s - 0.04 && t <= w.e + 0.06;
+        const isPast = t > w.e + 0.06;
+        w.el.classList.toggle("is-now", isNow);
+        w.el.classList.toggle("is-past", isPast && w.sid === activeSentId);
+        if (isNow) matchedWord = w;
+      }
+    } else if (raWordNodes.length) {
+      raWordNodes.forEach((w) => {
+        w.el.classList.remove("is-now", "is-past");
+      });
+    }
+
+    if (allowScroll && matchedSent && (activeSentId !== prevSentId || (matchedWord && matchedWord.el !== activeWordEl))) {
+      scrollIntoReadingBand(matchedWord ? matchedWord.el : matchedSent.el, false);
+    }
+    activeWordEl = matchedWord ? matchedWord.el : null;
+  }
+
+  function startRafSync() {
+    if (rafId !== null) return;
+    const tick = () => {
+      if (audio.paused) { rafId = null; return; }
+      const t = audio.currentTime || 0;
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        fill.style.width = ((t / audio.duration) * 100).toFixed(2) + "%";
+      }
+      renderClock();
+      syncReadAlong(t, true);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function renderClock() {
+    if (!audio || !clk) return;
+    const rawDur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : DEFAULT_DURATION_SEC;
+    const rawCur = audio.currentTime || 0;
+    const dur = fmt(rawDur);
+    const cur = fmt(rawCur);
+    clk.textContent = cur + " / " + dur;
+    if (bar) {
+      bar.setAttribute("aria-valuemax", String(Math.round(rawDur)));
+      bar.setAttribute("aria-valuenow", String(Math.round(rawCur)));
+      bar.setAttribute("aria-valuetext", cur + " of " + dur);
+    }
+  }
+  if (audio && playBtn && bar) {
+    audio.addEventListener("loadedmetadata", renderClock);
+    audio.addEventListener("play", () => {
+      playIco.setAttribute("href", "#ico-pause");
+      playLbl.textContent = tr("pause");
+      startRafSync();
+    });
+    audio.addEventListener("pause", () => {
+      playIco.setAttribute("href", "#ico-play");
+      if (!audio.ended) playLbl.textContent = tr("listen");
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    });
+    audio.addEventListener("timeupdate", () => {
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        fill.style.width = ((audio.currentTime / audio.duration) * 100).toFixed(2) + "%";
+      }
+      renderClock();
+      syncReadAlong(audio.currentTime || 0, !audio.paused);
+    });
+    audio.addEventListener("seeked", () => {
+      renderClock();
+      syncReadAlong(audio.currentTime || 0, true);
+    });
+    audio.addEventListener("ended", () => {
+      playIco.setAttribute("href", "#ico-play");
+      playLbl.textContent = tr("replay");
+      fill.style.width = "100%";
+      userDetached = false;
+      if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+      syncReadAlong(audio.duration || DEFAULT_DURATION_SEC, false);
+    });
+    playBtn.addEventListener("click", () => {
+      if (audio.paused) {
+        audio.playbackRate = getPlaybackSpeed();
+        if (audio.ended) audio.currentTime = 0;
+        userDetached = false;
+        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+        audio.play().catch(() => {});
+      } else {
+        audio.pause();
+      }
+    });
+    if (speedBtn) {
+      speedBtn.addEventListener("click", () => {
+        speedIdx = (speedIdx + 1) % SPEEDS.length;
+        const rate = getPlaybackSpeed();
+        audio.playbackRate = rate;
+        speedBtn.textContent = rate + "x";
+        speedBtn.setAttribute("aria-label", "Playback speed: " + rate + "x. Tap to change.");
+        announce("Playback speed " + rate + "x");
+      });
+    }
+    bar.addEventListener("click", (e) => {
+      const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : DEFAULT_DURATION_SEC;
+      const rect = bar.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      seekToTimestamp(pct * dur);
+    });
+    bar.addEventListener("keydown", (e) => {
+      const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : DEFAULT_DURATION_SEC;
+      let next = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowUp") next = Math.min(dur, (audio.currentTime || 0) + 5);
+      else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = Math.max(0, (audio.currentTime || 0) - 5);
+      else if (e.key === "PageUp") next = Math.min(dur, (audio.currentTime || 0) + 15);
+      else if (e.key === "PageDown") next = Math.max(0, (audio.currentTime || 0) - 15);
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = dur;
+      if (next !== null) {
+        e.preventDefault();
+        audio.currentTime = next;
+        renderClock();
+        syncReadAlong(next, true);
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // CALENDAR ICS DATA (HANDLED VIA DOCUMENT EVENT DELEGATION ABOVE)
+  // -------------------------------------------------------------------------
+  const EV = CFG.calendarEvents || {};
+
+  // -------------------------------------------------------------------------
+  // ANSWERS SEARCH & ACCESSIBILITY
+  // -------------------------------------------------------------------------
+  const qInput = document.getElementById("q-search");
+  const qItems = document.querySelectorAll(".qa-item");
+  const noMatch = document.getElementById("no-match");
+  qInput.addEventListener("input", () => {
+    const q = qInput.value.trim().toLowerCase();
+    let shown = 0;
+    qItems.forEach((el) => {
+      const match = !q || el.textContent.toLowerCase().includes(q);
+      el.hidden = !match;
+      if (match && q) el.open = true;
+      if (match) shown++;
+    });
+    noMatch.hidden = shown > 0;
+  });
+  const expandBtn = document.getElementById("expand-toggle");
+  let allExpanded = false;
+  expandBtn.addEventListener("click", () => {
+    allExpanded = !allExpanded;
+    qItems.forEach((el) => { if (!el.hidden) el.open = allExpanded; });
+    expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
+  });
+  const szBtn = document.getElementById("size-toggle");
+  szBtn.addEventListener("click", () => {
+    const big = document.documentElement.getAttribute("data-size") !== "large";
+    document.documentElement.setAttribute("data-size", big ? "large" : "normal");
+    szBtn.setAttribute("aria-pressed", big ? "true" : "false");
+    szBtn.textContent = big ? tr("normalText") : tr("largerText");
+  });
+
+  // -------------------------------------------------------------------------
+  // LIVE PUBLISHED UPDATES FEED
+  // -------------------------------------------------------------------------
+  async function loadLiveUpdates(forceRefresh) {
+    try {
+      const data = await api("/api/updates", forceRefresh ? { cache: "reload" } : undefined);
+      const stack = document.getElementById("live-updates-stack");
+      const baselineSlug = (CFG.podcast && CFG.podcast.baselineSlug) || "winter-2026-update";
+      const extra = (data.updates || []).filter((u) => u.slug !== baselineSlug);
+      if (extra.length === 0) {
+        stack.hidden = true;
+        return;
+      }
+      stack.innerHTML = extra
+        .map((u) => {
+          const isUrgent = u.category === "urgent";
+          const catLabel = isUrgent ? "Urgent alert" : u.category === "seasonal" ? "Seasonal update" : "Community";
+          const who = u.isOfficial ? "Official " + (CFG.shortName || "HOA") + " Board notice" : "Neighbor update by " + u.authorLabel;
+          const dateStr = (u.publishedAt || "").slice(0, 10);
+          return (
+            '<article class="live-update-banner' + (isUrgent ? " live-update-banner--urgent" : "") + '">' +
+            '<div class="live-update-meta"><span class="badge-cat' + (isUrgent ? " badge-cat--urgent" : "") + '">' + catLabel + "</span>" +
+            "<span>" + escapeHtml(dateStr) + " &middot; " + escapeHtml(who) + (u.aiAssisted ? " &middot; AI-assisted" : "") + "</span></div>" +
+            "<h3>" + escapeHtml(u.title) + "</h3>" +
+            u.paragraphs.map((p) => "<p>" + escapeHtml(p) + "</p>").join("") +
+            "</article>"
+          );
+        })
+        .join("");
+      stack.hidden = false;
+    } catch (_) {}
+  }
+
+  // -------------------------------------------------------------------------
+  // PUBLIC MAP SPOTS + REAL AUTHENTICATED DIRECTORY
+  // -------------------------------------------------------------------------
+  const SPOTS = CFG.spots || {};
+
+  function renderLiveByKind(kind, t) {
+    if (kind === "alley_snow") return { title: "Lane snow & freeze check", body: t.watch.detail };
+    if (kind === "roads_dusk") return { title: "Roads & dusk right now", body: t.tempF + "°F (" + t.sky.toLowerCase() + "), overnight low " + t.lowF + "°F. Next 48h snowfall: " + t.snow48.toFixed(1) + '". Streetlamps kick on around ' + t.sunset + "." };
+    if (kind === "soil_planting") return { title: "Soil & planting check", body: t.soil.detail };
+    if (kind === "pond_rain") return { title: "48-hour rainfall check", body: "Forecast rain next 48 hours: " + t.rain48.toFixed(2) + '". ' + (t.rain48 >= 0.4 ? "Rain will help refill ponds, so skip lawn fertilizer ahead of it." : "Dry stretch ahead over the next 48 hours.") };
+    if (kind === "parks_soil_air") return { title: "Garden soil & air", body: t.soil.detail + " " + t.aqiText + "." };
+    if (kind === "outdoor_hours") return { title: "Outdoor conditions right now", body: t.tempF + "°F (feels " + t.feelsF + "°F), " + t.aqiText + ". Open today from " + t.sunrise + " to " + t.sunset + "." };
+    if (kind === "trail_wind") return { title: "Biking & walking brief", body: t.tempF + "°F (feels " + t.feelsF + "°F). Wind: " + (t.trailWind || "") + ". Bike lights needed by " + t.bikeLights + " (sunset " + t.sunset + ")." };
+    return { title: "Weather right now", body: t.watch.short + ". " + t.tempF + "°F now, overnight low " + t.lowF + "°F. Sunset at " + t.sunset + "." };
+  }
+
+  function renderLiveForSpot(id) {
+    const s = SPOTS[id] || SPOTS[DEFAULT_SPOT_ID];
+    const titleEl = document.getElementById("p-live-title");
+    const bodyEl = document.getElementById("p-live-body");
+    if (!s || !liveTelemetry || !liveTelemetry.ok) {
+      titleEl.textContent = "Local conditions";
+      bodyEl.textContent = "Live conditions appear here when online.";
+      return;
+    }
+    const info = renderLiveByKind(s.liveKind, liveTelemetry);
+    titleEl.textContent = info.title;
+    bodyEl.textContent = info.body;
+  }
+
+  const toLngLat = (pt) => [pt[1], pt[0]];
+  const fcLines = (arr) => ({
+    type: "FeatureCollection",
+    features: (arr || []).map((coords) => ({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: coords.map(toLngLat) },
+      properties: {}
+    }))
+  });
+  const fcPolys = (arr) => ({
+    type: "FeatureCollection",
+    features: (arr || []).map((coords) => ({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [coords.map(toLngLat)] },
+      properties: {}
+    }))
+  });
+
+  const SATELLITE_STYLE = {
+    version: 8,
+    sources: {
+      "esri-imagery": {
+        type: "raster",
+        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "Imagery &copy; Esri"
+      },
+      "esri-labels": {
+        type: "raster",
+        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256,
+        maxzoom: 19
+      }
+    },
+    layers: [
+      { id: "esri-imagery-layer", type: "raster", source: "esri-imagery" },
+      { id: "esri-labels-layer", type: "raster", source: "esri-labels", paint: { "raster-opacity": 0.78 } }
+    ]
+  };
+
+  function getDesiredStyle() {
+    if (currentBasemap === "satellite") return { key: "satellite", style: SATELLITE_STYLE };
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    return isDark
+      ? { key: "dark", style: "https://tiles.openfreemap.org/styles/fiord" }
+      : { key: "light", style: "https://tiles.openfreemap.org/styles/liberty" };
+  }
+
+  function syncMapBasemap() {
+    if (!mapInstance) return;
+    const next = getDesiredStyle();
+    if (next.key === currentStyleKey) return;
+    currentStyleKey = next.key;
+    mapInstance.setStyle(next.style);
+  }
+
+  function collapseMapAttribution() {
+    const attrib = document.querySelector("#neighborhood-map .maplibregl-ctrl-attrib");
+    if (!attrib) return;
+    attrib.classList.remove("maplibregl-compact-show");
+    if ("open" in attrib) attrib.open = false;
+  }
+
+  function ensureGeoOverlays() {
+    if (!mapInstance || !mapInstance.getStyle()) return;
+    try {
+
+    const addOrKeep = (id, data) => {
+      if (!mapInstance.getSource(id)) {
+        mapInstance.addSource(id, { type: "geojson", data });
+      }
+    };
+
+    addOrKeep("hoa-alleys", fcLines(GEO.alleys));
+    addOrKeep("hoa-greenway", fcLines(GEO.greenway));
+    addOrKeep("hoa-spur", fcLines(GEO.trailSpur));
+    addOrKeep("hoa-streets", fcLines((GEO.streets || []).map((s) => s.coords)));
+    addOrKeep("hoa-median", fcLines(GEO.median));
+    addOrKeep("hoa-ponds", fcPolys(GEO.ponds));
+    addOrKeep("hoa-parks", fcPolys(GEO.woods));
+    addOrKeep("hoa-pavilion", fcPolys(GEO.recreation));
+    addOrKeep("hoa-trailhead", fcPolys(GEO.trailhead));
+
+    const addLayerSafe = (spec) => {
+      if (!mapInstance.getLayer(spec.id)) mapInstance.addLayer(spec);
+    };
+
+    // Ambient public layers (subtle terracotta alleys + emerald greenway trail)
+    addLayerSafe({
+      id: "hoa-l-alleys-base", type: "line", source: "hoa-alleys",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#D97745", "line-width": 2.2, "line-dasharray": [2.2, 2.2], "line-opacity": 0.65 }
+    });
+    addLayerSafe({
+      id: "hoa-l-greenway-base", type: "line", source: "hoa-greenway",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#10B981", "line-width": 3.5, "line-opacity": 0.82 }
+    });
+    addLayerSafe({
+      id: "hoa-l-spur-base", type: "line", source: "hoa-spur",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#10B981", "line-width": 2.2, "line-dasharray": [2, 2], "line-opacity": 0.8 }
+    });
+
+    // Context-aware spotlight layers (hidden until that spot is selected)
+    addLayerSafe({
+      id: "hoa-hi-alleys", type: "line", source: "hoa-alleys",
+      layout: { "line-cap": "round", visibility: "none" },
+      paint: { "line-color": "#E06A3B", "line-width": 3.2, "line-dasharray": [2.5, 2], "line-opacity": 0.96 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-streets", type: "line", source: "hoa-streets",
+      layout: { "line-cap": "round", visibility: "none" },
+      paint: { "line-color": "#38BDF8", "line-width": 3.5, "line-opacity": 0.78 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-median", type: "line", source: "hoa-median",
+      layout: { "line-cap": "round", visibility: "none" },
+      paint: { "line-color": "#22C55E", "line-width": 5, "line-opacity": 0.88 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-pond-fill", type: "fill", source: "hoa-ponds",
+      layout: { visibility: "none" },
+      paint: { "fill-color": "#38BDF8", "fill-opacity": 0.25 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-pond-line", type: "line", source: "hoa-ponds",
+      layout: { visibility: "none" },
+      paint: { "line-color": "#38BDF8", "line-width": 1.6, "line-opacity": 0.85 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-parks-fill", type: "fill", source: "hoa-parks",
+      layout: { visibility: "none" },
+      paint: { "fill-color": "#34D399", "fill-opacity": 0.25 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-parks-line", type: "line", source: "hoa-parks",
+      layout: { visibility: "none" },
+      paint: { "line-color": "#34D399", "line-width": 1.6, "line-opacity": 0.85 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-pavilion-fill", type: "fill", source: "hoa-pavilion",
+      layout: { visibility: "none" },
+      paint: { "fill-color": "#22C55E", "fill-opacity": 0.28 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-greenway", type: "line", source: "hoa-greenway",
+      layout: { "line-cap": "round", visibility: "none" },
+      paint: { "line-color": "#10B981", "line-width": 5.5, "line-opacity": 0.95 }
+    });
+    addLayerSafe({
+      id: "hoa-hi-trailhead", type: "fill", source: "hoa-trailhead",
+      layout: { visibility: "none" },
+      paint: { "fill-color": "#10B981", "fill-opacity": 0.22 }
+    });
+
+    updateSpotHighlight(currentSpot);
+    collapseMapAttribution();
+    } catch (_) {}
+  }
+
+  function updateSpotHighlight(id) {
+    if (!mapInstance || !mapInstance.getLayer("hoa-l-alleys-base")) return;
+    const isPub = mapMode === "public";
+    const setVis = (layerId, visible) => {
+      if (mapInstance.getLayer(layerId)) {
+        mapInstance.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+      }
+    };
+    setVis("hoa-l-alleys-base", isPub);
+    setVis("hoa-l-greenway-base", isPub);
+    setVis("hoa-l-spur-base", isPub);
+
+    setVis("hoa-hi-alleys", isPub && id === "alleys");
+    setVis("hoa-hi-streets", isPub && id === "streets");
+    setVis("hoa-hi-median", isPub && (id === "entrance" || id === "median"));
+    setVis("hoa-hi-pond-fill", isPub && id === "pond");
+    setVis("hoa-hi-pond-line", isPub && id === "pond");
+    setVis("hoa-hi-parks-fill", isPub && id === "parks");
+    setVis("hoa-hi-parks-line", isPub && id === "parks");
+    setVis("hoa-hi-pavilion-fill", isPub && id === "pavilion");
+    const isTrailSpot = id === "greenway" || Boolean(SPOTS[id] && SPOTS[id].liveKind === "trail_wind");
+    setVis("hoa-hi-greenway", isPub && isTrailSpot);
+    setVis("hoa-hi-trailhead", isPub && isTrailSpot);
+  }
+
+  function selectSpot(id, fly) {
+    currentSpot = id;
+    const base = SPOTS[id] || SPOTS[DEFAULT_SPOT_ID];
+    if (!base) return;
+    const loc = (SPOTS_TRANSLATIONS[currentLang] && SPOTS_TRANSLATIONS[currentLang][id]) || {};
+    const s = Object.assign({}, base, loc);
+    const iconName = (s.ico || "ico-map").replace(/^ico-/, "");
+    document.getElementById("p-icon").src = "/assets/icons/" + iconName + ".webp?v=" + ASSET_V;
+    document.getElementById("p-tag").textContent = s.tag;
+    document.getElementById("p-name").textContent = s.name;
+    const photoBase = s.photo.replace(/\.jpg$/i, "");
+    const avifEl = document.getElementById("p-photo-avif");
+    const webpEl = document.getElementById("p-photo-webp");
+    if (avifEl) avifEl.srcset = photoBase + "-640.avif?v=" + ASSET_V;
+    if (webpEl) webpEl.srcset = photoBase + "-640.webp?v=" + ASSET_V;
+    document.getElementById("p-photo").src = s.photo;
+    document.getElementById("p-photo").alt = s.photoCap || s.name;
+    document.getElementById("p-photo-cap").textContent = s.photoCap || "";
+    document.getElementById("p-photo-year").textContent = s.photoYear || "";
+    document.getElementById("p-owner").textContent = s.owner;
+    const c = document.getElementById("p-contact");
+    c.textContent = s.contactText;
+    c.href = s.contactHref;
+    document.getElementById("p-detail").innerHTML = s.detailHtml;
+    document.getElementById("p-season").textContent = s.season;
+    renderLiveForSpot(id);
+    updateSpotHighlight(id);
+    document.querySelectorAll("[data-pick]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pick === id ? "true" : "false"));
+    document.querySelectorAll("[data-pin]").forEach((el) => el.classList.toggle("is-active", el.dataset.pin === id));
+    if (fly && mapInstance && s.coords) {
+      mapInstance.flyTo({ center: toLngLat(s.coords), zoom: s.zoom || 16.5, duration: 500 });
+    }
+  }
+
+  function clearMarkers(arr) {
+    while (arr.length) {
+      const m = arr.pop();
+      if (m && m.remove) m.remove();
+    }
+  }
+
+  function renderPublicPins() {
+    clearMarkers(publicMarkers);
+    if (!mapInstance || mapMode !== "public") return;
+    Object.keys(SPOTS).forEach((id) => {
+      const s = SPOTS[id];
+      if (!s.num) return;
+      const el = document.createElement("div");
+      el.className = "pin-badge" + (id === currentSpot ? " is-active" : "");
+      el.dataset.pin = id;
+      el.style.background = s.color;
+      el.textContent = s.num;
+      el.title = s.num + ". " + s.name;
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        selectSpot(id, true);
+      });
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat(toLngLat(s.coords))
+        .addTo(mapInstance);
+      publicMarkers.push(marker);
+    });
+  }
+
+  function renderDirectoryPins() {
+    clearMarkers(directoryMarkers);
+    if (!mapInstance || mapMode !== "directory") return;
+    const zoom = mapInstance.getZoom();
+    const showInitials = zoom >= ((CFG.location && CFG.location.pinLabelZoom) || 16.75);
+    directoryHomes.forEach((h) => {
+      if (!h.coords) return;
+      const isSelected = h.id === activeHomeId;
+      const usePill = showInitials || isSelected;
+      const el = document.createElement("div");
+      el.className = (usePill ? "home-pin" : "home-dot") + (h.isMine ? " is-mine" : "") + (isSelected ? " is-active" : "");
+      el.dataset.homepin = h.id;
+      el.title = h.displayName + " · " + h.addressLine;
+      if (usePill) el.textContent = h.initials;
+      el.style.zIndex = isSelected ? "900" : (h.isMine ? "500" : "10");
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        selectHome(h.id, true);
+      });
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat(toLngLat(h.coords))
+        .addTo(mapInstance);
+      directoryMarkers.push(marker);
+    });
+  }
+
+  function renderDirectoryList() {
+    const q = (document.getElementById("dir-search").value || "").trim().toLowerCase();
+    const listEl = document.getElementById("dir-list");
+    listEl.innerHTML = "";
+    const matches = directoryHomes.filter((h) => {
+      const roleVal = (h.committeeRole || "").toLowerCase();
+      const roleOk = dirFilter === "all" || roleVal === dirFilter.toLowerCase() || roleVal.startsWith(dirFilter.toLowerCase() + " ");
+      const hay = (h.displayName + " " + h.addressLine + " " + h.committeeRole + " " + h.bioNote).toLowerCase();
+      return roleOk && (!q || hay.includes(q));
+    });
+    if (matches.length === 0) {
+      listEl.innerHTML = '<div style="font-size:0.86rem;color:var(--muted);padding:8px 2px;">No matching homes in the directory yet.</div>';
+      return;
+    }
+    matches.forEach((h) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dir-row";
+      btn.setAttribute("aria-current", h.id === activeHomeId ? "true" : "false");
+      btn.innerHTML =
+        '<div><div class="dir-row-name">' + escapeHtml(h.displayName) + (h.isMine ? " (You)" : "") + '</div><div class="dir-row-addr">' + escapeHtml(h.addressLine) + "</div></div>" +
+        (h.committeeRole ? '<span class="dir-role-pill">' + escapeHtml(h.committeeRole) + "</span>" : "");
+      btn.addEventListener("click", () => selectHome(h.id, true));
+      listEl.appendChild(btn);
+    });
+  }
+
+  function selectHome(id, fly) {
+    activeHomeId = id;
+    const h = directoryHomes.find((x) => x.id === id);
+    const card = document.getElementById("dir-detail");
+    if (!h) {
+      card.hidden = true;
+    } else {
+      document.getElementById("dd-name").textContent = h.displayName + (h.committeeRole ? " · " + h.committeeRole : "");
+      document.getElementById("dd-addr").textContent = h.addressLine === "Address kept private" ? (CFG.name || "Neighborhood") + " · Address kept private" : h.addressLine + (CFG.cityState ? ", " + CFG.cityState : "");
+      document.getElementById("dd-phone").textContent = h.phones.length ? "Phone: " + h.phones.join(", ") : "Phone: Private";
+      document.getElementById("dd-email").textContent = h.emails.length ? "Email: " + h.emails.join(", ") : "Email: Private";
+      document.getElementById("dd-note").textContent = h.bioNote || "No neighbor note added yet.";
+      card.hidden = false;
+      if (fly && mapInstance && h.coords) mapInstance.flyTo({ center: toLngLat(h.coords), zoom: 17.5, duration: 450 });
+    }
+    renderDirectoryPins();
+    renderDirectoryList();
+  }
+
+  async function loadDirectory() {
+    const lock = document.getElementById("dir-lock");
+    const authed = document.getElementById("dir-authed");
+    const editBtn = document.getElementById("edit-my-home-btn");
+    const subCount = document.getElementById("dir-subcount");
+    if (!authState.authenticated) {
+      directoryHomes = [];
+      lock.hidden = false;
+      authed.hidden = true;
+      editBtn.hidden = true;
+      subCount.hidden = true;
+      renderDirectoryPins();
+      return;
+    }
+    lock.hidden = true;
+    authed.hidden = false;
+    editBtn.hidden = false;
+    try {
+      const data = await api("/api/directory");
+      directoryHomes = data.households || [];
+      const mappedCount = directoryHomes.filter((h) => Boolean(h.coords)).length;
+      document.getElementById("dir-all-chip").textContent = "All (" + directoryHomes.length + ")";
+      subCount.textContent = directoryHomes.length + " opted-in neighbors · " + mappedCount + " pinned on the map";
+      subCount.hidden = false;
+      renderDirectoryPins();
+      renderDirectoryList();
+    } catch (err) {
+      document.getElementById("dir-list").innerHTML = '<div class="status-msg is-err">' + escapeHtml(err.message) + "</div>";
+    }
+  }
+
+  function setMapMode(mode) {
+    mapMode = mode === "directory" ? "directory" : "public";
+    const isDir = mapMode === "directory";
+    document.getElementById("mode-public").setAttribute("aria-pressed", isDir ? "false" : "true");
+    document.getElementById("mode-directory").setAttribute("aria-pressed", isDir ? "true" : "false");
+    document.getElementById("dir-banner").hidden = true;
+    document.getElementById("public-pills").hidden = isDir;
+    document.getElementById("public-detail").hidden = isDir;
+    document.getElementById("dir-panel").hidden = !isDir;
+    if (mapInstance) {
+      updateSpotHighlight(currentSpot);
+      renderPublicPins();
+      renderDirectoryPins();
+      setTimeout(() => mapInstance.resize(), 40);
+    }
+    if (isDir) loadDirectory();
+  }
+
+  function showMapStatusBanner(msg, showRetry) {
+    const banner = document.getElementById("map-status-banner");
+    if (!banner) return;
+    banner.innerHTML = "";
+    const txt = document.createElement("span");
+    txt.textContent = msg;
+    banner.appendChild(txt);
+    if (showRetry) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dir-back-btn";
+      btn.textContent = "Retry map";
+      btn.addEventListener("click", () => {
+        banner.hidden = true;
+        if (mapInstance) {
+          const desired = getDesiredStyle();
+          currentStyleKey = desired.key;
+          mapInstance.setStyle(desired.style);
+        } else {
+          initMapIfNeeded();
+        }
+      });
+      banner.appendChild(btn);
+    }
+    banner.hidden = false;
+  }
+
+  function hideMapStatusBanner() {
+    const banner = document.getElementById("map-status-banner");
+    if (banner) banner.hidden = true;
+  }
+
+  function initMapIfNeeded() {
+    if (mapInstance) return Promise.resolve();
+    if (mapInitPromise) return mapInitPromise;
+
+    mapInitializedOnce = true;
+    selectSpot(currentSpot, false);
+
+    const mapEl = document.getElementById("neighborhood-map");
+    if (mapEl && !mapEl.firstChild) {
+      const note = document.createElement("div");
+      note.className = "map-loading-note";
+      note.setAttribute("role", "status");
+      note.textContent = "Loading neighborhood map...";
+      mapEl.appendChild(note);
+    }
+
+    mapInitPromise = ensureMapDependencies()
+      .then(() => {
+        if (mapInstance) return;
+        if (mapEl) mapEl.innerHTML = "";
+        const initStyle = getDesiredStyle();
+        currentStyleKey = initStyle.key;
+        const mapCenter = (GEO && GEO.center) || (CFG.location && CFG.location.center) || [39.7445, -83.8058];
+        const defaultZoom = (CFG.location && CFG.location.defaultZoom) || 15.8;
+
+        mapInstance = new maplibregl.Map({
+          container: "neighborhood-map",
+          style: initStyle.style,
+          center: toLngLat(mapCenter),
+          zoom: defaultZoom,
+          minZoom: (CFG.location && CFG.location.minZoom) || 13.5,
+          maxZoom: (CFG.location && CFG.location.maxZoom) || 20,
+          dragRotate: false,
+          pitchWithRotate: false,
+          touchPitch: false,
+          scrollZoom: false,
+          attributionControl: { compact: true }
+        });
+
+        mapInstance.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+        mapInstance.touchZoomRotate.disableRotation();
+
+        let styleLoaded = false;
+        let fallbackApplied = false;
+        const applyLocalFallbackStyle = () => {
+          if (fallbackApplied || !mapInstance) return;
+          fallbackApplied = true;
+          showMapStatusBanner(
+            "Map background tiles are slow or unavailable. Neighborhood streets, lanes, ponds, and directory pins remain active.",
+            true
+          );
+          try {
+            currentStyleKey = "fallback-local";
+            mapInstance.setStyle(EMPTY_LOCAL_STYLE);
+          } catch (_) {}
+        };
+
+        const styleTimeout = setTimeout(() => {
+          if (!styleLoaded) applyLocalFallbackStyle();
+        }, 6000);
+
+        mapInstance.on("style.load", () => {
+          styleLoaded = true;
+          clearTimeout(styleTimeout);
+          if (currentStyleKey !== "fallback-local") hideMapStatusBanner();
+          ensureGeoOverlays();
+        });
+        mapInstance.on("load", () => {
+          styleLoaded = true;
+          clearTimeout(styleTimeout);
+          ensureGeoOverlays();
+          collapseMapAttribution();
+        });
+        mapInstance.on("error", (ev) => {
+          if (!styleLoaded || (ev && ev.error && /style|sprite|glyph|tile/i.test(String(ev.error.message || "")))) {
+            if (!styleLoaded) applyLocalFallbackStyle();
+            else showMapStatusBanner("Some map tiles could not load. Local neighborhood overlays and directory pins remain active.", true);
+          }
+        });
+        setTimeout(collapseMapAttribution, 120);
+        mapInstance.on("zoomend", () => {
+          if (mapMode === "directory") renderDirectoryPins();
+        });
+
+        // Native iPad Pro / MacBook trackpad pinch-zoom + two-finger pan (never zooms the whole site!)
+        const mapContainer = mapInstance.getContainer();
+        let inSafariGesture = false;
+        let gestureStartZoom = 15.8;
+        let gestureAnchorLngLat = null;
+        let wheelZoomTimer = null;
+        let pointerOverMap = false;
+        let lastPointerX = null;
+        let lastPointerY = null;
+
+        mapContainer.addEventListener("pointerenter", () => { pointerOverMap = true; });
+        mapContainer.addEventListener("pointerleave", () => { pointerOverMap = false; });
+        mapContainer.addEventListener("pointermove", (e) => {
+          pointerOverMap = true;
+          lastPointerX = e.clientX;
+          lastPointerY = e.clientY;
+        }, { passive: true });
+
+        function isEventOverMap(e) {
+          if (e.target && mapContainer.contains(e.target)) return true;
+          if (typeof e.clientX === "number" && typeof e.clientY === "number") {
+            const r = mapContainer.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+              return true;
+            }
+          }
+          return pointerOverMap;
+        }
+
+        function clampZoom(z) {
+          return Math.max(mapInstance.getMinZoom(), Math.min(mapInstance.getMaxZoom(), z));
+        }
+
+        function clientPointToLngLat(clientX, clientY) {
+          const rect = mapContainer.getBoundingClientRect();
+          const x = typeof clientX === "number" ? clientX : (lastPointerX !== null ? lastPointerX : rect.left + rect.width / 2);
+          const y = typeof clientY === "number" ? clientY : (lastPointerY !== null ? lastPointerY : rect.top + rect.height / 2);
+          return mapInstance.unproject([x - rect.left, y - rect.top]);
+        }
+
+        window.addEventListener("gesturestart", (e) => {
+          if (!isEventOverMap(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          inSafariGesture = true;
+          gestureStartZoom = mapInstance.getZoom();
+          gestureAnchorLngLat = clientPointToLngLat(e.clientX, e.clientY);
+        }, { passive: false, capture: true });
+
+        window.addEventListener("gesturechange", (e) => {
+          if (!inSafariGesture && !isEventOverMap(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!inSafariGesture) {
+            inSafariGesture = true;
+            gestureStartZoom = mapInstance.getZoom();
+            gestureAnchorLngLat = clientPointToLngLat(e.clientX, e.clientY);
+          }
+          if (!e.scale || e.scale <= 0) return;
+          const nextZoom = clampZoom(gestureStartZoom + Math.log2(e.scale));
+          mapInstance.zoomTo(nextZoom, { around: gestureAnchorLngLat || mapInstance.getCenter(), duration: 0 });
+        }, { passive: false, capture: true });
+
+        window.addEventListener("gestureend", (e) => {
+          if (!inSafariGesture && !isEventOverMap(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          inSafariGesture = false;
+          gestureAnchorLngLat = null;
+          if (mapMode === "directory") renderDirectoryPins();
+        }, { passive: false, capture: true });
+
+        mapContainer.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (e.ctrlKey || e.metaKey) {
+            if (inSafariGesture) return;
+            const delta = -e.deltaY * 0.012;
+            if (!delta) return;
+            const anchor = clientPointToLngLat(e.clientX, e.clientY);
+            mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + delta), { around: anchor, duration: 0 });
+            clearTimeout(wheelZoomTimer);
+            wheelZoomTimer = setTimeout(() => {
+              if (mapMode === "directory") renderDirectoryPins();
+            }, 120);
+            return;
+          }
+
+          const isDiscreteMouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 60 && Math.abs(e.deltaY) % 40 === 0);
+          if (isDiscreteMouseWheel) {
+            const step = e.deltaY < 0 ? 0.65 : -0.65;
+            const anchor = clientPointToLngLat(e.clientX, e.clientY);
+            mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + step), { around: anchor, duration: 180 });
+          } else {
+            mapInstance.panBy([e.deltaX, e.deltaY], { duration: 0 });
+          }
+        }, { passive: false, capture: true });
+
+        renderPublicPins();
+        renderDirectoryPins();
+
+        const btnStreets = document.getElementById("btn-streets");
+        const btnSat = document.getElementById("btn-satellite");
+        btnStreets.addEventListener("click", () => {
+          currentBasemap = "streets";
+          syncMapBasemap();
+          if (mapEl) mapEl.setAttribute("data-basemap", "streets");
+          btnStreets.setAttribute("aria-pressed", "true"); btnSat.setAttribute("aria-pressed", "false");
+        });
+        btnSat.addEventListener("click", () => {
+          currentBasemap = "satellite";
+          syncMapBasemap();
+          if (mapEl) mapEl.setAttribute("data-basemap", "satellite");
+          btnSat.setAttribute("aria-pressed", "true"); btnStreets.setAttribute("aria-pressed", "false");
+        });
+        document.getElementById("btn-reset").addEventListener("click", () => mapInstance.flyTo({ center: toLngLat(mapCenter), zoom: defaultZoom, duration: 450 }));
+        setTimeout(() => { if (mapInstance) mapInstance.resize(); }, 60);
+      })
+      .catch(() => {
+        mapInitPromise = null;
+        if (mapEl) {
+          mapEl.innerHTML = '<div class="map-loading-note">Unable to load the interactive map right now. You can still browse the neighbor directory and spot details beside this panel.</div>';
+        }
+        showMapStatusBanner("Map library failed to load. Check your connection and try again.", true);
+      });
+
+    return mapInitPromise;
+  }
+
+  document.querySelectorAll("[data-pick]").forEach((btn) => btn.addEventListener("click", () => selectSpot(btn.dataset.pick, true)));
+  document.getElementById("mode-public").addEventListener("click", () => setMapMode("public"));
+  document.getElementById("mode-directory").addEventListener("click", () => setMapMode("directory"));
+  document.getElementById("dir-search").addEventListener("input", renderDirectoryList);
+  document.getElementById("dd-clear").addEventListener("click", () => selectHome(null, false));
+  document.querySelectorAll("[data-dfilter]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      dirFilter = chip.dataset.dfilter;
+      document.querySelectorAll("[data-dfilter]").forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+      renderDirectoryList();
+    });
+  });
+  selectSpot(DEFAULT_SPOT_ID, false);
+
+  // -------------------------------------------------------------------------
+  // AUTH MODAL & ACCESSIBLE FOCUS MANAGEMENT (TRAP, ESCAPE, INERT, RESTORE)
+  // -------------------------------------------------------------------------
+  const authModal = document.getElementById("auth-modal");
+  const viewLogin = document.getElementById("auth-view-login");
+  const viewReq = document.getElementById("auth-view-request");
+  const viewProfile = document.getElementById("auth-view-profile");
+  const bgLandmarks = [
+    document.getElementById("site-header"),
+    document.querySelector(".pulse-bar"),
+    document.getElementById("main-content"),
+    document.getElementById("site-footer")
+  ].filter(Boolean);
+  let lastFocusedBeforeModal = null;
+
+  function getModalFocusables() {
+    return Array.from(authModal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((el) => el.offsetParent !== null);
+  }
+
+  function openAuthModal(mode) {
+    if (authModal.hidden) lastFocusedBeforeModal = document.activeElement;
+    viewLogin.hidden = true;
+    viewReq.hidden = true;
+    viewProfile.hidden = true;
+    document.getElementById("login-status").hidden = true;
+    document.getElementById("req-status").hidden = true;
+    document.getElementById("prof-status").hidden = true;
+
+    if (authState.authenticated && mode !== "login") {
+      document.getElementById("auth-modal-title").textContent = "My home & privacy";
+      const h = authState.household || {};
+      const sesCount = authState.resident.activeSessionCount || 1;
+      document.getElementById("prof-account-summary").textContent =
+        "Signed in · " + authState.resident.email + (h.addressLine ? " (" + h.addressLine + ")" : "") +
+        " · " + sesCount + (sesCount === 1 ? " active session" : " active sessions");
+      document.getElementById("prof-display-name").value = h.displayName || authState.resident.fullName;
+      document.getElementById("prof-committee").value = h.committeeRole || "";
+      document.getElementById("prof-phone").value = authState.resident.phone || "";
+      document.getElementById("prof-bio").value = h.bioNote || "";
+      document.getElementById("prof-show-dir").checked = Boolean(h.showInDirectory);
+      document.getElementById("prof-show-map").checked = Boolean(h.showOnMap);
+      document.getElementById("prof-show-email").checked = Boolean(h.showEmail);
+      document.getElementById("prof-show-phone").checked = Boolean(h.showPhone);
+      document.getElementById("prof-privacy-lock-note").hidden = !h.privacyLocked;
+      document.getElementById("prof-consent-note").textContent = h.privacyConsentedAt
+        ? "Privacy consent recorded (" + h.privacyConsentedAt.slice(0, 10) + "). Only signed-in neighbors ever see directory entries."
+        : "Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries.";
+      viewProfile.hidden = false;
+    } else if (mode === "request") {
+      document.getElementById("auth-modal-title").textContent = "Request resident access";
+      viewReq.hidden = false;
+    } else {
+      document.getElementById("auth-modal-title").textContent = tr("modalSignInTitle");
+      document.getElementById("login-request-form").hidden = false;
+      document.getElementById("login-verify-form").hidden = true;
+      document.getElementById("login-req-footer").hidden = false;
+      viewLogin.hidden = false;
+    }
+    authModal.hidden = false;
+    bgLandmarks.forEach((el) => { el.inert = true; });
+    const firstInput = authModal.querySelector("input:not([disabled]):not([hidden])");
+    const targetFocus = (firstInput && firstInput.offsetParent !== null) ? firstInput : getModalFocusables()[0];
+    if (targetFocus) setTimeout(() => targetFocus.focus(), 20);
+  }
+
+  function closeAuthModal() {
+    authModal.hidden = true;
+    bgLandmarks.forEach((el) => { el.inert = false; });
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
+      lastFocusedBeforeModal.focus();
+      lastFocusedBeforeModal = null;
+    }
+  }
+  document.addEventListener("keydown", (e) => {
+    if (authModal.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeAuthModal();
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusables = getModalFocusables();
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+  document.getElementById("auth-btn").addEventListener("click", () => openAuthModal());
+  document.getElementById("dir-signin-btn").addEventListener("click", () => openAuthModal("login"));
+  document.getElementById("alerts-signin-btn").addEventListener("click", () => openAuthModal("login"));
+  document.getElementById("edit-my-home-btn").addEventListener("click", () => openAuthModal("profile"));
+  document.getElementById("auth-modal-close").addEventListener("click", closeAuthModal);
+  authModal.addEventListener("click", (e) => { if (e.target === authModal) closeAuthModal(); });
+  document.getElementById("show-req-access-btn").addEventListener("click", () => openAuthModal("request"));
+  document.getElementById("back-to-login-btn").addEventListener("click", () => openAuthModal("login"));
+
+  document.getElementById("login-change-email-btn").addEventListener("click", () => {
+    document.getElementById("login-request-form").hidden = false;
+    document.getElementById("login-verify-form").hidden = true;
+    document.getElementById("login-req-footer").hidden = false;
+    document.getElementById("login-status").hidden = true;
+    document.getElementById("login-email").focus();
+  });
+
+  document.getElementById("login-request-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("login-email").value.trim();
+    const statusEl = document.getElementById("login-status");
+    const sendBtn = document.getElementById("login-send-btn");
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending...";
+    try {
+      await api("/api/auth/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email })
+      });
+      document.getElementById("login-request-form").hidden = true;
+      document.getElementById("login-req-footer").hidden = true;
+      document.getElementById("login-verify-form").hidden = false;
+      document.getElementById("login-sent-to").textContent =
+        "Enter the 6-digit code emailed to " + email + " (or tap the link in that email).";
+      document.getElementById("login-code").value = "";
+      statusEl.hidden = true;
+      document.getElementById("login-code").focus();
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Continue";
+    }
+  });
+
+  document.getElementById("login-verify-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("login-email").value.trim();
+    const code = document.getElementById("login-code").value.trim();
+    const statusEl = document.getElementById("login-status");
+    try {
+      await api("/api/auth/verify-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code })
+      });
+      await refreshSession();
+      closeAuthModal();
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("auth-view-request").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById("req-status");
+    try {
+      const res = await api("/api/auth/request-access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: document.getElementById("req-name").value,
+          email: document.getElementById("req-email").value,
+          addressLine: document.getElementById("req-addr").value,
+          phone: document.getElementById("req-phone").value,
+          optInDirectory: document.getElementById("req-opt-in").checked
+        })
+      });
+      showStatus(statusEl, res.message, "ok");
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("auth-view-profile").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById("prof-status");
+    try {
+      await api("/api/directory/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: document.getElementById("prof-display-name").value,
+          committeeRole: document.getElementById("prof-committee").value,
+          phone: document.getElementById("prof-phone").value,
+          bioNote: document.getElementById("prof-bio").value,
+          showInDirectory: document.getElementById("prof-show-dir").checked,
+          showOnMap: document.getElementById("prof-show-map").checked,
+          showEmail: document.getElementById("prof-show-email").checked,
+          showPhone: document.getElementById("prof-show-phone").checked
+        })
+      });
+      await refreshSession();
+      if (mapMode === "directory") await loadDirectory();
+      showStatus(statusEl, "Privacy & directory profile saved.", "ok");
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("logout-btn").addEventListener("click", async () => {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await refreshSession();
+    closeAuthModal();
+  });
+
+  document.getElementById("logout-all-btn").addEventListener("click", async () => {
+    await api("/api/auth/logout-all", { method: "POST" }).catch(() => {});
+    await refreshSession();
+    closeAuthModal();
+  });
+
+  // -------------------------------------------------------------------------
+  // ALERTS & WEB PUSH
+  // -------------------------------------------------------------------------
+  function selectPresetUi(preset) {
+    selectedPreset = preset || "balanced";
+    document.querySelectorAll("[data-preset]").forEach((card) => {
+      card.setAttribute("aria-pressed", card.dataset.preset === selectedPreset ? "true" : "false");
+    });
+  }
+  document.querySelectorAll("[data-preset]").forEach((card) => {
+    card.addEventListener("click", () => selectPresetUi(card.dataset.preset));
+  });
+
+  function isAppleMobileBrowser() {
+    const ua = navigator.userAgent || "";
+    const isIosUa = /iPad|iPhone|iPod/i.test(ua);
+    const isIpadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    return isIosUa || isIpadOs;
+  }
+
+  function syncAlertsUi() {
+    const outBanner = document.getElementById("alerts-signed-out-banner");
+    const inBadge = document.getElementById("alerts-signed-in-badge");
+    const inText = document.getElementById("alerts-signed-in-text");
+    const pushBtn = document.getElementById("push-enable-btn");
+    const testBtn = document.getElementById("push-test-btn");
+    const disableBtn = document.getElementById("push-disable-btn");
+    const pushText = document.getElementById("push-status-text");
+    const smsRow = document.getElementById("sms-channel-row");
+    const smsText = document.getElementById("sms-status-text");
+    const siteShort = CFG.shortName || "this site";
+
+    if (smsRow) smsRow.hidden = !notifConfig.smsActive;
+    if (notifConfig.smsActive && smsText) {
+      smsText.textContent = "SMS alerts are active. Urgent maintenance and utility texts go to this mobile number (reply STOP anytime).";
+    }
+
+    if (!authState.authenticated || !authState.prefs) {
+      outBanner.hidden = false;
+      inBadge.hidden = true;
+      pushBtn.disabled = false;
+      testBtn.hidden = true;
+      disableBtn.hidden = true;
+      return;
+    }
+
+    outBanner.hidden = true;
+    inBadge.hidden = false;
+    inText.textContent = "Signed in as " + authState.resident.email;
+    const p = authState.prefs;
+    selectPresetUi(p.preset);
+    document.getElementById("pref-email").checked = Boolean(p.emailEnabled);
+    const smsCheck = document.getElementById("pref-sms");
+    const smsPhone = document.getElementById("pref-sms-phone");
+    if (smsCheck) smsCheck.checked = Boolean(p.smsEnabled);
+    if (smsPhone) smsPhone.value = p.smsPhone || authState.resident.phone || "";
+
+    const browserSupportsPush =
+      typeof Notification !== "undefined" &&
+      "serviceWorker" in navigator &&
+      "PushManager" in window;
+
+    pushBtn.disabled = false;
+    if (!browserSupportsPush) {
+      pushText.textContent = isAppleMobileBrowser()
+        ? "On iPhone or iPad, add " + siteShort + " to your Home Screen first (Share -> Add to Home Screen), then open it from there to enable alerts."
+        : "This browser doesn't support Web Push alerts. Try Safari, Chrome, Edge, or Firefox.";
+      pushBtn.textContent = tr("enableDeviceBtn") || "Enable on this device";
+      testBtn.hidden = p.pushDeviceCount <= 0;
+      disableBtn.hidden = p.pushDeviceCount <= 0;
+    } else if (p.pushDeviceCount > 0) {
+      pushText.textContent = "Active on " + p.pushDeviceCount + (p.pushDeviceCount === 1 ? " device" : " devices") + ". Click 'Send test alert' to verify delivery.";
+      pushBtn.textContent = "Add this device";
+      testBtn.hidden = false;
+      disableBtn.hidden = false;
+    } else {
+      pushText.textContent = tr("channelPushDesc") || "Instant low-noise browser alerts on Mac, Windows, Android, and iPhone (add to Home Screen on iPhone Safari first).";
+      pushBtn.textContent = tr("enableDeviceBtn") || "Enable on this device";
+      testBtn.hidden = true;
+      disableBtn.hidden = true;
+    }
+  }
+
+  document.getElementById("save-prefs-btn").addEventListener("click", async () => {
+    if (!authState.authenticated) { openAuthModal("login"); return; }
+    const statusEl = document.getElementById("prefs-status");
+    try {
+      const payload = {
+        preset: selectedPreset,
+        emailEnabled: document.getElementById("pref-email").checked
+      };
+      if (notifConfig.smsActive) {
+        const smsCheck = document.getElementById("pref-sms");
+        const smsPhone = document.getElementById("pref-sms-phone");
+        if (smsCheck) payload.smsEnabled = smsCheck.checked;
+        if (smsPhone) payload.smsPhone = smsPhone.value;
+      }
+      await api("/api/notifications/prefs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      await refreshSession();
+      showStatus(statusEl, "Alert preferences saved.", "ok");
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("push-enable-btn").addEventListener("click", async () => {
+    if (!authState.authenticated) { openAuthModal("login"); return; }
+    const pushBtn = document.getElementById("push-enable-btn");
+    const feedbackEl = document.getElementById("push-feedback") || document.getElementById("prefs-status");
+    const siteShort = CFG.shortName || "this site";
+
+    if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      const hint = isAppleMobileBrowser()
+        ? "iPhone and iPad Safari only allow web notifications from an installed Home Screen app. Tap the Share button -> Add to Home Screen, open " + siteShort + " from your Home Screen, then tap Enable on this device."
+        : "This browser doesn't support Web Push notifications. Try Chrome, Safari, Edge, or Firefox.";
+      showStatus(feedbackEl, hint, "err");
+      return;
+    }
+
+    if (Notification.permission === "denied") {
+      showStatus(feedbackEl, "Notifications are currently blocked for this site in your browser settings. Allow notifications for this site and tap Enable again.", "err");
+      return;
+    }
+
+    const origLabel = pushBtn.textContent;
+    pushBtn.disabled = true;
+    pushBtn.textContent = "Enabling...";
+    try {
+      const perm = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      if (perm !== "granted") {
+        showStatus(feedbackEl, "Notifications weren't allowed. You can turn them on anytime in your browser site settings.", "err");
+        return;
+      }
+
+      if (!notifConfig.vapidPublicKey) {
+        const freshCfg = await api("/api/notifications/config").catch(() => null);
+        if (freshCfg) notifConfig = freshCfg;
+      }
+      if (!notifConfig.pushSupported || !notifConfig.vapidPublicKey) {
+        showStatus(feedbackEl, "Push notifications aren't configured on the server yet.", "err");
+        return;
+      }
+
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const readyReg = await navigator.serviceWorker.ready;
+      const appServerKey = urlBase64ToUint8Array(notifConfig.vapidPublicKey);
+      let sub = await readyReg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await readyReg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: appServerKey
+        });
+      }
+      await api("/api/notifications/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sub.toJSON())
+      });
+      await refreshSession();
+      showStatus(feedbackEl, "Notifications enabled on this device. Tap 'Send test alert' to verify delivery.", "ok");
+    } catch (err) {
+      showStatus(feedbackEl, (err && err.message) || "Could not enable notifications on this device.", "err");
+    } finally {
+      pushBtn.disabled = false;
+      if (pushBtn.textContent === "Enabling...") pushBtn.textContent = origLabel;
+      syncAlertsUi();
+    }
+  });
+
+  document.getElementById("push-test-btn").addEventListener("click", async () => {
+    const feedbackEl = document.getElementById("push-feedback") || document.getElementById("prefs-status");
+    try {
+      const res = await api("/api/notifications/test-push", { method: "POST" });
+      showStatus(feedbackEl, "Sent test notification to " + res.delivered + " of " + res.totalDevices + " device(s).", "ok");
+    } catch (err) {
+      showStatus(feedbackEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("push-disable-btn").addEventListener("click", async () => {
+    const feedbackEl = document.getElementById("push-feedback") || document.getElementById("prefs-status");
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      let endpoint = null;
+      if (reg) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          endpoint = sub.endpoint;
+          await sub.unsubscribe().catch(() => {});
+        }
+      }
+      await api("/api/notifications/push/subscribe", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint })
+      });
+      await refreshSession();
+      showStatus(feedbackEl, "Desktop and mobile notifications turned off for this device.", "ok");
+    } catch (err) {
+      showStatus(feedbackEl, err.message, "err");
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // ADMIN PANEL
+  // -------------------------------------------------------------------------
+  let lastCsvPreview = null;
+  let rosterItems = [];
+  let activeActionCtx = null;
+
+  function renderAuditLogs(logs) {
+    const auditBody = document.getElementById("adm-audit-body");
+    if (!auditBody) return;
+    if (!logs || logs.length === 0) {
+      auditBody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No governance actions logged yet.</td></tr>';
+      return;
+    }
+    auditBody.innerHTML = logs
+      .map(
+        (l) =>
+          "<tr><td>" +
+          escapeHtml((l.created_at || "").slice(0, 16).replace("T", " ")) +
+          "</td><td>" +
+          escapeHtml(l.actor_email || "-") +
+          ' <span class="adm-role-badge">' +
+          escapeHtml(l.actor_role || "") +
+          "</span></td><td><code>" +
+          escapeHtml(l.action || "") +
+          "</code></td><td>" +
+          escapeHtml(l.target_label || l.target_id || "-") +
+          "</td><td>" +
+          escapeHtml(l.reason || "-") +
+          "</td></tr>"
+      )
+      .join("");
+  }
+
+  async function loadAdminAuditLogs() {
+    if (!authState.authenticated || (authState.resident.role !== "admin" && authState.resident.role !== "board")) return;
+    const action = document.getElementById("adm-audit-filter").value;
+    const qs = action ? "?action=" + encodeURIComponent(action) + "&limit=50" : "?limit=50";
+    try {
+      const data = await api("/api/admin/audit-logs" + qs);
+      renderAuditLogs(data.logs || []);
+    } catch (_) {}
+  }
+
+  function closeGovernanceAction() {
+    activeActionCtx = null;
+    document.getElementById("adm-action-panel").hidden = true;
+    document.getElementById("adm-action-status").hidden = true;
+  }
+
+  function openGovernanceAction(mode, residentId) {
+    const target = rosterItems.find((r) => r.id === residentId);
+    if (!target) return;
+    activeActionCtx = { mode, target };
+    const panel = document.getElementById("adm-action-panel");
+    const titleEl = document.getElementById("adm-action-title");
+    const summaryEl = document.getElementById("adm-action-summary");
+    const roleWrap = document.getElementById("adm-action-role-wrap");
+    const privWrap = document.getElementById("adm-action-privacy-wrap");
+    const reasonEl = document.getElementById("adm-action-reason");
+    const submitBtn = document.getElementById("adm-action-submit");
+    document.getElementById("adm-action-status").hidden = true;
+    reasonEl.value = "";
+    reasonEl.minLength = mode === "privacy" ? 8 : 4;
+    roleWrap.hidden = true;
+    privWrap.hidden = true;
+    submitBtn.className = "btn-portal";
+
+    if (mode === "role") {
+      titleEl.textContent = "Change role for " + target.fullName;
+      summaryEl.textContent =
+        target.email + " currently has the " + target.role + " role. Demoting an admin or board member revokes their active sessions.";
+      document.getElementById("adm-action-role").value = target.role;
+      roleWrap.hidden = false;
+      submitBtn.textContent = "Apply role change";
+    } else if (mode === "revoke") {
+      titleEl.textContent = "Revoke sessions for " + target.fullName;
+      summaryEl.textContent =
+        "Immediately signs out " + target.activeSessions + " active session(s) and invalidates pending sign-in codes for " + target.email + ".";
+      submitBtn.textContent = "Revoke all sessions";
+    } else if (mode === "offboard") {
+      titleEl.textContent = "Offboard " + target.fullName;
+      summaryEl.textContent =
+        "Archives " + target.email + ", revokes all sessions and push devices, turns off alert emails, and archives " +
+        target.household.addressLine + " if no active residents remain. Historical update attribution stays intact.";
+      submitBtn.textContent = "Offboard resident";
+    } else if (mode === "restore") {
+      titleEl.textContent = "Restore " + target.fullName;
+      summaryEl.textContent =
+        "Reactivates " + target.email + " with the resident role. Household visibility stays off until they sign in and opt in.";
+      submitBtn.textContent = "Restore resident";
+    } else if (mode === "privacy") {
+      titleEl.textContent = "Privacy override for " + target.household.addressLine;
+      summaryEl.textContent = "Household: " + target.household.displayName + ". Uncheck switches to suppress visibility, or lock visibility.";
+      const hh = target.household;
+      const setOpt = (id, cur) => {
+        const el = document.getElementById(id);
+        el.checked = Boolean(cur);
+        el.disabled = !cur;
+      };
+      setOpt("adm-priv-dir", hh.showInDirectory);
+      setOpt("adm-priv-map", hh.showOnMap);
+      setOpt("adm-priv-email", hh.showEmail);
+      setOpt("adm-priv-phone", hh.showPhone);
+      document.getElementById("adm-priv-lock").checked = Boolean(hh.privacyLocked);
+      document.getElementById("adm-priv-clear-bio").checked = false;
+      document.getElementById("adm-priv-clear-committee").checked = false;
+      privWrap.hidden = false;
+      submitBtn.textContent = "Apply privacy override";
+    }
+
+    panel.hidden = false;
+    setTimeout(() => {
+      (mode === "role" ? document.getElementById("adm-action-role") : reasonEl).focus();
+    }, 20);
+  }
+
+  async function loadAdminRoster() {
+    if (!authState.authenticated || (authState.resident.role !== "admin" && authState.resident.role !== "board")) return;
+    const status = document.getElementById("adm-roster-status").value;
+    const q = document.getElementById("adm-roster-search").value.trim();
+    const qs = "?status=" + encodeURIComponent(status) + (q ? "&q=" + encodeURIComponent(q) : "");
+    const noteEl = document.getElementById("adm-roster-note");
+    const isFullAdmin = authState.resident.role === "admin";
+    noteEl.textContent = isFullAdmin
+      ? "Site admins can promote/demote roles (last active admin cannot be removed), revoke sessions, offboard moved-out homes, or suppress directory visibility."
+      : "Signed in as Board member (read-only governance view). Role changes, session revocation, offboarding, and privacy overrides require Site Admin.";
+
+    try {
+      const data = await api("/api/admin/residents" + qs);
+      rosterItems = data.residents || [];
+      const body = document.getElementById("adm-roster-body");
+      if (rosterItems.length === 0) {
+        body.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No matching residents found.</td></tr>';
+        return;
+      }
+      body.innerHTML = rosterItems
+        .map((r) => {
+          const hh = r.household;
+          const vis = [
+            hh.showInDirectory ? "Dir" : "",
+            hh.showOnMap ? "Map" : "",
+            hh.showEmail ? "Email" : "",
+            hh.showPhone ? "Phone" : "",
+            hh.privacyLocked ? "Locked" : "",
+          ]
+            .filter(Boolean)
+            .join(", ") || "Hidden";
+          const roleClass =
+            r.status === "archived"
+              ? "adm-role-badge adm-role-badge--archived"
+              : r.role === "admin"
+                ? "adm-role-badge adm-role-badge--admin"
+                : r.role === "board"
+                  ? "adm-role-badge adm-role-badge--board"
+                  : "adm-role-badge";
+          const roleLabel = r.status === "archived" ? "archived" : r.role;
+          let actionsHtml = '<span style="color:var(--muted);">Read-only</span>';
+          if (isFullAdmin) {
+            if (r.status === "active") {
+              actionsHtml =
+                '<div class="adm-actions-cell">' +
+                '<button class="adm-mini-btn" type="button" data-gov="role" data-rid="' + escapeHtml(r.id) + '">Role</button>' +
+                '<button class="adm-mini-btn" type="button" data-gov="revoke" data-rid="' + escapeHtml(r.id) + '">Revoke</button>' +
+                '<button class="adm-mini-btn" type="button" data-gov="privacy" data-rid="' + escapeHtml(r.id) + '">Privacy</button>' +
+                '<button class="adm-mini-btn adm-mini-btn--danger" type="button" data-gov="offboard" data-rid="' + escapeHtml(r.id) + '">Offboard</button>' +
+                "</div>";
+            } else {
+              actionsHtml =
+                '<div class="adm-actions-cell">' +
+                '<button class="adm-mini-btn" type="button" data-gov="restore" data-rid="' + escapeHtml(r.id) + '">Restore</button>' +
+                "</div>";
+            }
+          }
+          return (
+            "<tr><td><strong>" +
+            escapeHtml(r.fullName) +
+            '</strong><div style="color:var(--muted);">' +
+            escapeHtml(r.email) +
+            "</div></td><td><div>" +
+            escapeHtml(hh.addressLine) +
+            '</div><div style="color:var(--muted);">' +
+            escapeHtml(vis) +
+            '</div></td><td><span class="' +
+            roleClass +
+            '">' +
+            escapeHtml(roleLabel) +
+            "</span></td><td>" +
+            escapeHtml(String(r.activeSessions || 0)) +
+            "</td><td>" +
+            actionsHtml +
+            "</td></tr>"
+          );
+        })
+        .join("");
+    } catch (_) {}
+  }
+
+  async function updateRecipientPreview() {
+    const box = document.getElementById("pub-preview-box");
+    try {
+      const cat = document.getElementById("pub-category").value;
+      const p = await api("/api/admin/updates/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: cat })
+      });
+      box.textContent =
+        "Matched active neighbors: " + p.matchedResidents + " · Emails: " + p.emailCount + " · Push devices: " + p.pushCount + (notifConfig.smsActive ? " · SMS: " + p.smsCount : "");
+    } catch (_) {}
+  }
+
+  async function loadAdminOverview() {
+    if (!authState.authenticated || (authState.resident.role !== "admin" && authState.resident.role !== "board")) return;
+    try {
+      const data = await api("/api/admin/overview");
+      document.getElementById("adm-stat-hh").textContent = data.stats.households;
+      document.getElementById("adm-stat-res").textContent = data.stats.residents;
+      document.getElementById("adm-stat-push").textContent = data.stats.push_devices;
+      document.getElementById("adm-stat-req").textContent = data.stats.pending_requests;
+
+      const banner = document.getElementById("adm-stewardship-banner");
+      const activeAdmins = Number(data.stats.active_admins || 0);
+      const activeBoard = Number(data.stats.active_board || 0);
+      const archivedRes = Number(data.stats.archived_residents || 0);
+      const roleTitle = data.currentRole === "admin" ? "Site admin" : "Board member";
+      const warnSuffix =
+        activeAdmins < 2
+          ? " Warning: only 1 active admin exists. Promote a second board member before handing off."
+          : "";
+      banner.textContent =
+        "Signed in as " + roleTitle + " · " + activeAdmins + " active admin(s), " +
+        activeBoard + " board member(s), " + archivedRes + " archived resident(s)." + warnSuffix;
+      banner.className = "status-msg adm-stewardship-bar" + (activeAdmins < 2 ? " is-warn" : "");
+      banner.hidden = false;
+
+      const reqList = document.getElementById("adm-requests-list");
+      if (!data.pendingRequests || data.pendingRequests.length === 0) {
+        reqList.innerHTML = '<p style="font-size:0.9rem;color:var(--muted);">No pending requests right now.</p>';
+      } else {
+        reqList.innerHTML = "";
+        data.pendingRequests.forEach((r) => {
+          const row = document.createElement("div");
+          row.className = "req-row";
+          row.innerHTML =
+            '<div><strong>' + escapeHtml(r.full_name) + '</strong><div style="font-size:0.84rem;color:var(--muted);">' +
+            escapeHtml(r.address_line) + " &middot; " + escapeHtml(r.email) +
+            (r.opt_in_directory ? " &middot; Directory opt-in" : " &middot; Hidden by default") +
+            "</div></div>" +
+            '<div style="display:flex;gap:8px;"><button class="btn-portal btn-portal--pine" type="button" data-approve="' + escapeHtml(r.id) + '">Approve</button>' +
+            '<button class="btn-ghost" type="button" data-deny="' + escapeHtml(r.id) + '">Deny</button></div>';
+          reqList.appendChild(row);
+        });
+        reqList.querySelectorAll("[data-approve]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            await api("/api/admin/access-requests/" + b.dataset.approve + "/decision", {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" })
+            });
+            loadAdminOverview();
+          });
+        });
+        reqList.querySelectorAll("[data-deny]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            await api("/api/admin/access-requests/" + b.dataset.deny + "/decision", {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "deny" })
+            });
+            loadAdminOverview();
+          });
+        });
+      }
+
+      const logBody = document.getElementById("adm-logs-body");
+      if (data.recentLogs && data.recentLogs.length > 0) {
+        logBody.innerHTML = data.recentLogs
+          .map((l) => "<tr><td>" + escapeHtml((l.created_at || "").slice(5, 16)) + "</td><td>" + escapeHtml(l.channel) + "</td><td>" + escapeHtml(l.status) + "</td><td>" + escapeHtml(l.email || "-") + "</td></tr>")
+          .join("");
+      }
+      renderAuditLogs(data.recentAuditLogs || []);
+      loadAdminRoster();
+      updateRecipientPreview();
+    } catch (_) {}
+  }
+
+  document.getElementById("adm-roster-body").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-gov]");
+    if (!btn) return;
+    openGovernanceAction(btn.dataset.gov, btn.dataset.rid);
+  });
+  document.getElementById("adm-action-cancel").addEventListener("click", closeGovernanceAction);
+  document.getElementById("adm-action-close-btn").addEventListener("click", closeGovernanceAction);
+  document.getElementById("adm-roster-status").addEventListener("change", loadAdminRoster);
+  document.getElementById("adm-roster-search").addEventListener("input", loadAdminRoster);
+  document.getElementById("adm-roster-refresh").addEventListener("click", loadAdminRoster);
+  document.getElementById("adm-audit-filter").addEventListener("change", loadAdminAuditLogs);
+  document.getElementById("adm-audit-refresh").addEventListener("click", loadAdminAuditLogs);
+
+  document.getElementById("adm-action-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeActionCtx) return;
+    const { mode, target } = activeActionCtx;
+    const reason = document.getElementById("adm-action-reason").value.trim();
+    const statusEl = document.getElementById("adm-action-status");
+    try {
+      let res;
+      if (mode === "role") {
+        res = await api("/api/admin/residents/" + encodeURIComponent(target.id) + "/role", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: document.getElementById("adm-action-role").value, reason })
+        });
+      } else if (mode === "revoke") {
+        res = await api("/api/admin/residents/" + encodeURIComponent(target.id) + "/revoke-sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason })
+        });
+      } else if (mode === "offboard") {
+        res = await api("/api/admin/residents/" + encodeURIComponent(target.id) + "/offboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason })
+        });
+      } else if (mode === "restore") {
+        res = await api("/api/admin/residents/" + encodeURIComponent(target.id) + "/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason })
+        });
+      } else if (mode === "privacy") {
+        const payload = { reason };
+        if (target.household.showInDirectory && !document.getElementById("adm-priv-dir").checked) payload.showInDirectory = false;
+        if (target.household.showOnMap && !document.getElementById("adm-priv-map").checked) payload.showOnMap = false;
+        if (target.household.showEmail && !document.getElementById("adm-priv-email").checked) payload.showEmail = false;
+        if (target.household.showPhone && !document.getElementById("adm-priv-phone").checked) payload.showPhone = false;
+        payload.privacyLocked = document.getElementById("adm-priv-lock").checked;
+        payload.clearBioNote = document.getElementById("adm-priv-clear-bio").checked;
+        payload.clearCommitteeRole = document.getElementById("adm-priv-clear-committee").checked;
+        res = await api("/api/admin/households/" + encodeURIComponent(target.householdId) + "/privacy", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      }
+
+      closeGovernanceAction();
+      if (res && (res.selfDemoted || res.selfRevoked)) {
+        await refreshSession();
+        showTab("season", true);
+        return;
+      }
+      await loadAdminOverview();
+      if (mapMode === "directory") loadDirectory();
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("pub-category").addEventListener("change", updateRecipientPreview);
+  document.getElementById("admin-publish-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById("pub-status");
+    try {
+      await api("/api/admin/updates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: document.getElementById("pub-title").value,
+          category: document.getElementById("pub-category").value,
+          authorLabel: document.getElementById("pub-author").value,
+          isOfficial: document.getElementById("pub-official").checked,
+          aiAssisted: document.getElementById("pub-ai").checked,
+          sendNotifications: document.getElementById("pub-notify").checked,
+          bodyText: document.getElementById("pub-body").value
+        })
+      });
+      document.getElementById("pub-title").value = "";
+      document.getElementById("pub-body").value = "";
+      showStatus(statusEl, "Published! Updates and notifications are dispatching.", "ok");
+      loadLiveUpdates(true);
+      loadAdminOverview();
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  function resetCsvPreview() {
+    lastCsvPreview = null;
+    document.getElementById("adm-import-btn").disabled = true;
+    document.getElementById("adm-import-preview").hidden = true;
+    document.getElementById("adm-import-preview").innerHTML = "";
+  }
+
+  document.getElementById("adm-csv-file").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById("adm-csv-text").value = String(reader.result || "");
+      resetCsvPreview();
+    };
+    reader.readAsText(file);
+  });
+  document.getElementById("adm-csv-text").addEventListener("input", resetCsvPreview);
+  document.getElementById("adm-import-hidden").addEventListener("change", resetCsvPreview);
+
+  document.getElementById("adm-import-preview-btn").addEventListener("click", async () => {
+    const csv = document.getElementById("adm-csv-text").value.trim();
+    const statusEl = document.getElementById("adm-import-status");
+    const previewBox = document.getElementById("adm-import-preview");
+    const applyBtn = document.getElementById("adm-import-btn");
+    const initialVisibility = document.getElementById("adm-import-hidden").checked ? "hidden" : "directory";
+    if (!csv) { showStatus(statusEl, "Choose or paste a CSV file first.", "err"); return; }
+    statusEl.hidden = true;
+    try {
+      const res = await api("/api/admin/directory/import/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csv, initialVisibility })
+      });
+      lastCsvPreview = res;
+      const s = res.summary;
+      let html =
+        "<div><strong>Dry-run diff preview:</strong> " +
+        escapeHtml(String(s.totalParsedRows)) + " rows parsed · " +
+        "+" + escapeHtml(String(s.newHouseholds)) + " new households · " +
+        escapeHtml(String(s.reactivatedHouseholds)) + " reactivated addresses · " +
+        "+" + escapeHtml(String(s.newResidents)) + " new residents · " +
+        escapeHtml(String(s.updatedResidents)) + " phone updates · " +
+        escapeHtml(String(s.unchangedResidents)) + " unchanged · " +
+        escapeHtml(String(s.skippedRows)) + " skipped</div>";
+
+      if (res.warnings && res.warnings.length > 0) {
+        html +=
+          "<div><strong>Warnings (" + escapeHtml(String(s.warningCount)) + "):</strong><ul class=\"adm-diff-list\">" +
+          res.warnings.slice(0, 12).map((w) => "<li>Row " + escapeHtml(String(w.rowNumber)) + ": " + escapeHtml(w.detail) + "</li>").join("") +
+          "</ul></div>";
+      }
+
+      if (res.missingFromCsv && res.missingFromCsv.length > 0) {
+        const canArchive = authState.resident && authState.resident.role === "admin";
+        html +=
+          "<div><strong>Active residents absent from this CSV (" + escapeHtml(String(res.missingFromCsv.length)) + "):</strong>" +
+          (canArchive
+            ? ' <span style="color:var(--muted);">Check only confirmed moved-out homes if this is a full Enumerate export.</span>'
+            : ' <span style="color:var(--muted);">Site Admin role required to archive moved-out homes.</span>') +
+          '<ul class="adm-diff-list">' +
+          res.missingFromCsv
+            .slice(0, 40)
+            .map(
+              (m) =>
+                "<li>" +
+                (canArchive
+                  ? '<label class="toggle-label"><input type="checkbox" data-archive-missing value="' + escapeHtml(m.id) + '"><span>'
+                  : "<span>") +
+                escapeHtml(m.fullName) + " (" + escapeHtml(m.email) + " · " + escapeHtml(m.addressLine) + ")" +
+                (canArchive ? "</span></label>" : "</span>") +
+                "</li>"
+            )
+            .join("") +
+          "</ul>" +
+          (canArchive
+            ? '<div class="field-group" style="margin-top:6px;"><label for="adm-import-archive-reason">Offboarding reason (required if any checked)</label><input class="field-input" id="adm-import-archive-reason" placeholder="Moved out per winter Enumerate export"></div>'
+            : "") +
+          "</div>";
+      }
+
+      previewBox.innerHTML = html;
+      previewBox.hidden = false;
+      applyBtn.disabled = false;
+    } catch (err) {
+      resetCsvPreview();
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  document.getElementById("adm-import-btn").addEventListener("click", async () => {
+    const csv = document.getElementById("adm-csv-text").value.trim();
+    const statusEl = document.getElementById("adm-import-status");
+    if (!csv || !lastCsvPreview) { showStatus(statusEl, "Run Preview diff before applying import.", "err"); return; }
+    const initialVisibility = document.getElementById("adm-import-hidden").checked ? "hidden" : "directory";
+    const archiveResidentIds = Array.from(document.querySelectorAll("[data-archive-missing]:checked")).map((el) => el.value);
+    const reasonInput = document.getElementById("adm-import-archive-reason");
+    const archiveReason = reasonInput ? reasonInput.value.trim() : "";
+
+    try {
+      const res = await api("/api/admin/directory/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          csv,
+          dryRun: false,
+          initialVisibility,
+          archiveResidentIds,
+          archiveReason
+        })
+      });
+      resetCsvPreview();
+      showStatus(
+        statusEl,
+        "Applied: +" + res.householdsUpserted + " households, " + res.householdsReactivated +
+        " reactivated addresses, +" + res.residentsUpserted + " residents, " +
+        res.archivedMissingCount + " offboarded (" + res.processed + " rows processed).",
+        "ok"
+      );
+      loadAdminOverview();
+      if (mapMode === "directory") loadDirectory();
+    } catch (err) {
+      showStatus(statusEl, err.message, "err");
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // SESSION BOOTSTRAP & HASH ROUTING
+  // -------------------------------------------------------------------------
+  async function refreshSession() {
+    try {
+      authState = await api("/api/auth/me");
+    } catch (_) {
+      authState = { authenticated: false };
+    }
+    const authBtn = document.getElementById("auth-btn");
+    const authDot = document.getElementById("auth-dot");
+    const authIco = document.getElementById("auth-ico");
+    const authLabel = document.getElementById("auth-btn-label");
+    const adminTab = document.getElementById("admin-tab-btn");
+    if (authState.authenticated && authState.resident) {
+      const first = (authState.resident.fullName || "Home").split(" ")[0];
+      authLabel.textContent = first;
+      authBtn.classList.add("btn-auth-signed");
+      authBtn.setAttribute("title", "Signed in as " + authState.resident.email);
+      authDot.removeAttribute("hidden");
+      authIco.setAttribute("hidden", "");
+      const isAdmin = authState.resident.role === "admin" || authState.resident.role === "board";
+      adminTab.hidden = !isAdmin;
+      document.getElementById("pub-author").value = authState.resident.fullName;
+      if (!isAdmin && !document.getElementById("panel-admin").hidden) showTab("season", true);
+    } else {
+      authLabel.textContent = "Sign in";
+      authBtn.classList.remove("btn-auth-signed");
+      authBtn.removeAttribute("title");
+      authDot.setAttribute("hidden", "");
+      authIco.removeAttribute("hidden");
+      adminTab.hidden = true;
+      rosterItems = [];
+      closeGovernanceAction();
+      if (!document.getElementById("panel-admin").hidden) showTab("season", true);
+    }
+    syncAlertsUi();
+    if (mapMode === "directory") loadDirectory();
+  }
+
+  function applyHash() {
+    const h = (location.hash || "").replace("#", "");
+    if (h === "directory") { showTab("map", false); setMapMode("directory"); }
+    else if (h === "map") { showTab("map", false); setMapMode("public"); }
+    else if (h === "answers") { showTab("answers", false); }
+    else if (h === "alerts") { showTab("alerts", false); }
+    else if (h === "admin") { showTab("admin", false); }
+    else if (h === "season") { showTab("season", false); }
+  }
+  window.addEventListener("hashchange", applyHash);
+
+  // Live neighborhood weather & trail telemetry
+  window.SITE_TELEMETRY.load().then((t) => {
+    liveTelemetry = t;
+    if (!t || !t.ok) {
+      document.getElementById("pulse-wx").textContent = "Live weather offline";
+      return;
+    }
+    const rawWind = t.trailWind || "";
+    const shortWind = rawWind.replace(", headwind back", "").replace(", tailwind back", "");
+    const windParts = shortWind.split(" (");
+    const soilParts = t.soil.short.split(" (");
+    const trailPrefix = ((CFG.telemetry && CFG.telemetry.trailLabel) || "Trail") + ": ";
+    const setSplitMono = (el, prefix, main, detail) => {
+      el.textContent = prefix + main;
+      if (detail) {
+        const sp = document.createElement("span");
+        sp.className = "hide-sm";
+        sp.textContent = " (" + detail;
+        el.appendChild(sp);
+      }
+    };
+    document.getElementById("pulse-dot").className = "pulse-dot " + (t.watch.level || "calm");
+    document.getElementById("pulse-wx").textContent = t.tempF + "°F (" + t.sky + ") · " + t.watch.short;
+    setSplitMono(document.getElementById("pulse-wind"), trailPrefix, windParts[0], windParts[1]);
+    document.getElementById("pulse-lights").textContent = "Lights: " + t.bikeLights;
+    setSplitMono(document.getElementById("pulse-soil"), "Soil: ", soilParts[0], soilParts[1]);
+    renderLiveForSpot(currentSpot);
+  });
+
+  // -------------------------------------------------------------------------
+  // MULTILINGUAL ENGINE (EN / ES / ZH / HI)
+  // -------------------------------------------------------------------------
+  const langBtn = document.getElementById("lang-btn");
+  const langBtnCode = document.getElementById("lang-btn-code");
+  const langMenu = document.getElementById("lang-menu");
+  const langOpts = Array.from(document.querySelectorAll("[data-lang]"));
+  const qaOriginalEn = Array.from(document.querySelectorAll("#qa-list .qa-item")).map((item) => {
+    const titleSpan = item.querySelector("summary .qa-summary-left > span:last-child");
+    const bodyEl = item.querySelector(".qa-body");
+    return { q: titleSpan ? titleSpan.textContent : "", body: bodyEl ? bodyEl.innerHTML : "" };
+  });
+
+  function closeLangMenu(restoreFocus) {
+    if (!langMenu || langMenu.hidden) return;
+    langMenu.hidden = true;
+    if (langBtn) {
+      langBtn.setAttribute("aria-expanded", "false");
+      if (restoreFocus) langBtn.focus();
+    }
+  }
+
+  function applyLang(code, persist) {
+    const valid = LANG_META[code] ? code : "en";
+    currentLang = valid;
+    const meta = LANG_META[valid];
+    document.documentElement.setAttribute("lang", meta.htmlLang);
+    document.title = tr("pageTitle");
+    if (langBtnCode) langBtnCode.textContent = meta.short;
+    if (langBtn) langBtn.setAttribute("aria-label", meta.short + ", Language: " + meta.native);
+    const langBtnSr = document.getElementById("lang-btn-sr");
+    if (langBtnSr) langBtnSr.textContent = " (Language: " + meta.native + ")";
+    langOpts.forEach((opt) => {
+      opt.setAttribute("aria-checked", opt.dataset.lang === valid ? "true" : "false");
+    });
+
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      if (el.id === "auth-btn-label" && authState.authenticated) return;
+      const val = tr(el.dataset.i18n);
+      if (val) el.textContent = val;
+    });
+    document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+      const val = tr(el.dataset.i18nHtml);
+      if (val) el.innerHTML = val;
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const val = tr(el.dataset.i18nPlaceholder);
+      if (val) el.setAttribute("placeholder", val);
+    });
+
+    // Dynamic stateful controls
+    if (playLbl && audio) {
+      playLbl.textContent = audio.paused ? (audio.ended ? tr("replay") : tr("listen")) : tr("pause");
+    }
+    if (followBtn) followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+    const audioNoteEl = document.getElementById("audio-meta-note");
+    if (audioNoteEl) audioNoteEl.textContent = valid === "en" ? tr("audioNoteEn") : tr("audioNoteTranslated");
+    if (expandBtn) expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
+    if (szBtn) {
+      const big = document.documentElement.getAttribute("data-size") === "large";
+      szBtn.textContent = big ? tr("normalText") : tr("largerText");
+    }
+
+    // Rebuild synced read-along letter in selected language
+    buildSyncedLetter(valid);
+
+    // Update Q&A cards losslessly (falling back to English if custom FAQ item has no translation)
+    const qaCards = document.querySelectorAll("#qa-list .qa-item");
+    const qaLoc = valid === "en" ? qaOriginalEn : (QA_TRANSLATIONS[valid] || qaOriginalEn);
+    qaCards.forEach((item, idx) => {
+      const src = qaLoc[idx] || qaOriginalEn[idx];
+      if (!src) return;
+      const titleSpan = item.querySelector("summary .qa-summary-left > span:last-child");
+      const bodyEl = item.querySelector(".qa-body");
+      if (titleSpan) titleSpan.textContent = src.q;
+      if (bodyEl) bodyEl.innerHTML = src.body;
+    });
+
+    // Update active Map spot detail card only if Map has already been initialized/viewed
+    if (mapInitializedOnce) selectSpot(currentSpot, false);
+
+    if (persist) {
+      try { localStorage.setItem(STORAGE_PREFIX + "_lang", valid); } catch (_) {}
+      announce(meta.announce);
+    }
+  }
+
+  if (langBtn && langMenu) {
+    langBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = langMenu.hidden;
+      langMenu.hidden = !willOpen;
+      langBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      if (willOpen) {
+        const cur = langMenu.querySelector('[aria-checked="true"]') || langOpts[0];
+        if (cur) cur.focus();
+      }
+    });
+    langOpts.forEach((opt) => {
+      opt.addEventListener("click", () => {
+        applyLang(opt.dataset.lang, true);
+        closeLangMenu(true);
+      });
+    });
+    document.addEventListener("click", (e) => {
+      if (!langMenu.hidden && !e.target.closest(".lang-menu-wrap")) closeLangMenu(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!langMenu.hidden && e.key === "Escape") {
+        e.preventDefault();
+        closeLangMenu(true);
+      }
+    });
+  }
+  let savedLang = "en";
+  try { savedLang = localStorage.getItem(STORAGE_PREFIX + "_lang") || "en"; } catch (_) {}
+  applyLang(savedLang, false);
+
+  // Boot
+  Promise.all([
+    api("/api/notifications/config").then((cfg) => { notifConfig = cfg; syncAlertsUi(); }).catch(() => {}),
+    refreshSession(),
+    loadLiveUpdates()
+  ]).then(() => {
+    syncAlertsUi();
+    applyHash();
+  });
+})();

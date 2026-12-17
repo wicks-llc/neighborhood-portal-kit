@@ -1,0 +1,71 @@
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://server.arcgisonline.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://api.weather.gov; media-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  X-Robots-Tag: noindex, nofollow
+
+/
+  Cache-Control: no-cache, must-revalidate
+
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+
+/robots.txt
+  Cache-Control: public, max-age=3600
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/Fridge-Sheet-Sample-Print.pdf
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/app.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/app.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/theme-init.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/shared/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/icons/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/photos/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/favicon.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/apple-touch-icon.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/podcast-cover.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/sunrise-logo.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/sunrise-logo-dark.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/sunrise-logo-320.avif
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/sunrise-logo-320.webp
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/sunrise-logo-dark-320.avif
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/sunrise-logo-dark-320.webp
+  Cache-Control: public, max-age=31536000, immutable

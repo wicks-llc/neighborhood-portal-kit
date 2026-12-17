@@ -1,0 +1,2032 @@
+import { Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import {
+  formatPhoneDisplay,
+  hmacSha256Hex,
+  makeInitials,
+  normalizeEmail,
+  normalizePhone,
+  randomHex,
+  randomId,
+  randomSixDigitCode,
+  sha256Hex,
+  slugify,
+  timingSafeEqual,
+} from './crypto';
+import {
+  buildLoginEmail,
+  dispatchUpdateNotifications,
+  escapeHtml,
+  sendEmail,
+  shouldDeliverForPreset,
+} from './delivery';
+import { parseAndGeocodeAddress } from './geocode';
+import { SITE_CONFIG } from './generated/site-config';
+import { cleanupDatabase, opportunisticAuthCleanup } from './hygiene';
+import { serveRangeAsset } from './media';
+import { handleTelemetryRequest } from './telemetry';
+import {
+  MAX_CSV_BYTES,
+  MAX_CSV_ROWS,
+  analyzeDirectoryImport,
+  applyHouseholdPrivacyOverride,
+  changeResidentRole,
+  ensureNotificationPrefs,
+  executeDirectoryImport,
+  isActiveBoardOrAdmin,
+  isActiveFullAdmin,
+  isValidEmail,
+  isValidRole,
+  listAuditLogs,
+  offboardHousehold,
+  offboardResident,
+  parseCsvRows,
+  recordAuditEvent,
+  restoreResident,
+  revokeResidentSessions,
+  revokeTargetResidentSessions,
+  type ImportRowInput,
+} from './governance';
+import type {
+  HouseholdRecord,
+  NotificationPreset,
+  ResidentRecord,
+  UpdateCategory,
+  UpdateRecord,
+  WorkerEnv,
+} from './types';
+import { sendWebPush } from './webpush';
+
+const COOKIE_PREFIX = (SITE_CONFIG.cookiePrefix || 'hoa').replace(/[^a-z0-9_-]/gi, '') || 'hoa';
+const SESSION_COOKIE_HTTPS = `__Host-${COOKIE_PREFIX}_session`;
+const SESSION_COOKIE_DEV = `${COOKIE_PREFIX}_session`;
+const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days
+const AUTH_CODE_TTL_MINUTES = 15;
+const MAX_OTP_ATTEMPTS = 5;
+
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  '.push.apple.com',
+  '.push.services.mozilla.com',
+  '.notify.windows.com',
+  '.push.samsungosp.com',
+];
+const ALLOWED_PUSH_EXACT_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'web.push.apple.com',
+]);
+
+const STRICT_CSP =
+  "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://server.arcgisonline.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://api.weather.gov; media-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+const NEUTRAL_LOGIN_MSG =
+  `If your email is on the ${SITE_CONFIG.shortName} resident roster, a 6-digit code and sign-in link are on the way. Check your inbox (and spam folder), or use "Request resident access" below if you are not listed yet.`;
+const NEUTRAL_ACCESS_MSG =
+  `Request received. If your address is not already active, a ${SITE_CONFIG.shortName} admin will verify it and email your sign-in instructions.`;
+
+type AppContext = {
+  Bindings: WorkerEnv;
+  Variables: {
+    resident: ResidentRecord | null;
+  };
+};
+
+const app = new Hono<AppContext>();
+
+async function safeJson<T extends object>(req: { json: () => Promise<unknown> }): Promise<Partial<T>> {
+  try {
+    const val = await req.json();
+    return val && typeof val === 'object' ? (val as Partial<T>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function getSessionSecret(env: WorkerEnv): string {
+  const secret = (env.SESSION_SECRET || '').trim();
+  if (secret.length < 32) {
+    throw new Error('SESSION_SECRET is missing or too short (minimum 32 characters)');
+  }
+  return secret;
+}
+
+function getTrustedOrigin(env: WorkerEnv, reqUrl: string): string {
+  const parsed = new URL(reqUrl);
+  if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+    return parsed.origin;
+  }
+  return (env.PUBLIC_ORIGIN || SITE_CONFIG.origin).replace(/\/+$/, '');
+}
+
+async function getClientIpHash(c: { req: { header: (name: string) => string | undefined } }): Promise<string> {
+  return sha256Hex(c.req.header('cf-connecting-ip') || 'local');
+}
+
+function isAllowedPushEndpoint(raw: string): boolean {
+  if (!raw || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    if (u.port && u.port !== '443') return false;
+    const host = u.hostname.toLowerCase();
+    if (ALLOWED_PUSH_EXACT_HOSTS.has(host)) return true;
+    return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+  } catch {
+    return false;
+  }
+}
+
+const PUBLIC_STATELESS_PATHS = new Set([
+  '/api/health',
+  '/api/notifications/config',
+  '/api/updates',
+  '/api/telemetry',
+  '/api/auth/request',
+  '/api/auth/verify-code',
+  '/api/auth/verify',
+  '/api/auth/request-access',
+  '/api/notifications/unsubscribe',
+]);
+
+function getDefaultCache(): Cache | null {
+  try {
+    return (globalThis as { caches?: { default?: Cache } }).caches?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function safeWaitUntil(c: { executionCtx?: { waitUntil?: (p: Promise<unknown>) => void } }, promise: Promise<unknown>): void {
+  try {
+    const ctx = c.executionCtx;
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(promise.catch((err) => console.error(JSON.stringify({ event: 'waitUntil_error', error: err instanceof Error ? err.message : String(err) }))));
+      return;
+    }
+  } catch {
+    // No ExecutionContext in synthetic unit test invocations
+  }
+  void promise.catch(() => {});
+}
+async function checkRateLimit(
+  env: WorkerEnv,
+  bucketKey: string,
+  limit: number,
+  windowMinutes: number
+): Promise<boolean> {
+  const windowModifier = `-${Math.max(1, Math.floor(windowMinutes))} minutes`;
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (bucket_key, count, window_start)
+     VALUES (?, 1, datetime('now'))
+     ON CONFLICT(bucket_key) DO UPDATE SET
+       count = CASE
+         WHEN window_start < datetime('now', ?) THEN 1
+         ELSE MIN(count + 1, ?)
+       END,
+       window_start = CASE
+         WHEN window_start < datetime('now', ?) THEN datetime('now')
+         ELSE window_start
+       END
+     RETURNING count`
+  )
+    .bind(bucketKey, windowModifier, limit + 1, windowModifier)
+    .first<{ count: number }>();
+
+  return (row?.count ?? limit + 1) <= limit;
+}
+
+function getSessionCookieName(reqUrl: string): string {
+  return reqUrl.startsWith('https://') ? SESSION_COOKIE_HTTPS : SESSION_COOKIE_DEV;
+}
+
+const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000;
+
+async function resolveSessionResident(
+  env: WorkerEnv,
+  cookieVal: string | undefined,
+  scheduleBackground?: (p: Promise<unknown>) => void
+): Promise<ResidentRecord | null> {
+  if (!cookieVal) return null;
+  const parts = cookieVal.split('.');
+  if (parts.length !== 2) return null;
+  const [rawToken, sig] = parts;
+  if (!rawToken || !sig || rawToken.length !== 64 || sig.length !== 64) return null;
+
+  let secret: string;
+  try {
+    secret = getSessionSecret(env);
+  } catch {
+    return null;
+  }
+
+  const expectedSig = await hmacSha256Hex(secret, rawToken);
+  if (!timingSafeEqual(sig, expectedSig)) return null;
+
+  const tokenHash = await sha256Hex(rawToken);
+  const row = await env.DB.prepare(
+    `SELECT r.id, r.household_id, r.full_name, r.email, r.phone, r.role, r.status, r.verified_at,
+            s.id AS session_id, s.last_seen_at
+     FROM sessions s
+     JOIN residents r ON r.id = s.resident_id
+     WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND r.status = 'active'
+     LIMIT 1`
+  )
+    .bind(tokenHash)
+    .first<ResidentRecord & { session_id: string; last_seen_at: string }>();
+
+  if (!row) return null;
+
+  const lastSeenMs = Date.parse((row.last_seen_at || '').replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > SESSION_TOUCH_INTERVAL_MS) {
+    const touchPromise = env.DB.prepare(`UPDATE sessions SET last_seen_at = datetime('now') WHERE id = ?`)
+      .bind(row.session_id)
+      .run();
+    if (scheduleBackground) {
+      scheduleBackground(touchPromise);
+    } else {
+      await touchPromise;
+    }
+  }
+
+  return {
+    id: row.id,
+    household_id: row.household_id,
+    full_name: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    role: row.role,
+    status: row.status,
+    verified_at: row.verified_at,
+  };
+}
+
+async function createSessionForResident(
+  c: { env: WorkerEnv; req: { header: (name: string) => string | undefined; url: string }; executionCtx?: { waitUntil?: (p: Promise<unknown>) => void } },
+  residentId: string
+): Promise<string> {
+  const secret = getSessionSecret(c.env);
+  const rawToken = randomHex(32);
+  const tokenHash = await sha256Hex(rawToken);
+  const sig = await hmacSha256Hex(secret, rawToken);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  const ua = (c.req.header('user-agent') || '').slice(0, 220);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO sessions (id, resident_id, token_hash, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)`
+    ).bind(randomId('ses'), residentId, tokenHash, expiresAt, ua),
+    c.env.DB.prepare(
+      `UPDATE residents SET verified_at = COALESCE(verified_at, datetime('now')), updated_at = datetime('now') WHERE id = ?`
+    ).bind(residentId),
+  ]);
+
+  // Opportunistic expired record cleanup in background so sign-in response stays fast
+  safeWaitUntil(c, opportunisticAuthCleanup(c.env));
+
+  await ensureNotificationPrefs(c.env.DB, residentId);
+  return `${rawToken}.${sig}`;
+}
+
+function setSessionCookieHeader(c: Parameters<typeof setCookie>[0], signedCookie: string) {
+  const isHttps = c.req.url.startsWith('https://');
+  setCookie(c, getSessionCookieName(c.req.url), signedCookie, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: SESSION_TTL_SECONDS,
+  });
+}
+
+function applySecurityHeaders(headers: Headers, env: WorkerEnv, isApi: boolean) {
+  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  headers.set('Content-Security-Policy', STRICT_CSP);
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  if (isApi && !headers.has('Cache-Control')) {
+    headers.set('Cache-Control', 'no-store');
+  }
+  if (env.ROBOTS_NOINDEX === 'true') {
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+}
+
+// Global error handler (never leak internal stack traces)
+app.onError((err, c) => {
+  console.error(JSON.stringify({ event: 'worker_error', error: err.message }));
+  return c.json({ error: 'Internal server error.' }, 500);
+});
+
+// Security headers, CSRF origin check, and session loading for /api/*
+app.use('/api/*', async (c, next) => {
+  const method = c.req.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const reqOrigin = new URL(c.req.url).origin;
+    const originHdr = c.req.header('origin');
+    const fetchSite = c.req.header('sec-fetch-site');
+
+    // Enforce strict same-origin on browser state-changing requests
+    if (originHdr && originHdr !== reqOrigin) {
+      return c.json({ error: 'Cross-origin request blocked.' }, 403);
+    }
+    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+      return c.json({ error: 'Cross-site request blocked.' }, 403);
+    }
+  }
+
+  const pathname = new URL(c.req.url).pathname;
+  if (PUBLIC_STATELESS_PATHS.has(pathname)) {
+    c.set('resident', null);
+  } else {
+    const cookieVal =
+      getCookie(c, getSessionCookieName(c.req.url)) || getCookie(c, SESSION_COOKIE_DEV);
+    const resident = await resolveSessionResident(c.env, cookieVal, (p) => safeWaitUntil(c, p));
+    c.set('resident', resident);
+  }
+
+  await next();
+  applySecurityHeaders(c.res.headers, c.env, true);
+});
+
+// ---------------------------------------------------------------------------
+// HEALTH & PUBLIC CONFIG
+// ---------------------------------------------------------------------------
+app.get('/api/health', async (c) => {
+  const startedAt = Date.now();
+  let dbOk = false;
+  try {
+    const dbCheck = await c.env.DB.prepare('SELECT 1 AS ok').first<{ ok: number }>();
+    dbOk = dbCheck?.ok === 1;
+  } catch {
+    dbOk = false;
+  }
+  const dbLatencyMs = Date.now() - startedAt;
+  return c.json(
+    {
+      ok: dbOk,
+      status: dbOk ? 'ok' : 'degraded',
+      db: dbOk ? 'ok' : 'error',
+      dbLatencyMs,
+      site: c.env.SITE_NAME || SITE_CONFIG.name,
+      pushConfigured: Boolean(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY),
+      smsConfigured: Boolean(c.env.TWILIO_ACCOUNT_SID && c.env.TWILIO_AUTH_TOKEN && c.env.TWILIO_FROM_NUMBER),
+    },
+    dbOk ? 200 : 503
+  );
+});
+
+app.get('/api/notifications/config', (c) => {
+  return c.json(
+    {
+      vapidPublicKey: c.env.VAPID_PUBLIC_KEY || null,
+      pushSupported: Boolean(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY),
+      emailSupported: true,
+      smsActive: Boolean(c.env.TWILIO_ACCOUNT_SID && c.env.TWILIO_AUTH_TOKEN && c.env.TWILIO_FROM_NUMBER),
+    },
+    200,
+    { 'Cache-Control': 'public, max-age=300, s-maxage=3600' }
+  );
+});
+
+app.get('/api/telemetry', async (c) => {
+  return handleTelemetryRequest(c.req.url, getDefaultCache(), (p) => safeWaitUntil(c, p));
+});
+
+// ---------------------------------------------------------------------------
+// AUTHENTICATION (PASSWORDLESS EMAIL MAGIC LINK + 6-DIGIT CODE)
+// ---------------------------------------------------------------------------
+app.get('/api/auth/me', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) {
+    return c.json({ authenticated: false });
+  }
+  const household = await c.env.DB.prepare(`SELECT * FROM households WHERE id = ?`)
+    .bind(resident.household_id)
+    .first<HouseholdRecord>();
+  const prefs = await ensureNotificationPrefs(c.env.DB, resident.id);
+  const pushCountRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE resident_id = ?`
+  )
+    .bind(resident.id)
+    .first<{ cnt: number }>();
+  const sessionCountRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM sessions WHERE resident_id = ? AND expires_at > datetime('now')`
+  )
+    .bind(resident.id)
+    .first<{ cnt: number }>();
+
+  return c.json({
+    authenticated: true,
+    resident: {
+      id: resident.id,
+      fullName: resident.full_name,
+      email: resident.email,
+      phone: resident.phone,
+      role: resident.role,
+      activeSessionCount: sessionCountRow?.cnt || 1,
+    },
+    household: household
+      ? {
+          id: household.id,
+          addressLine: household.address_line.startsWith('Address private')
+            ? 'Address kept private'
+            : household.address_line,
+          streetName: household.street_name,
+          displayName: household.display_name,
+          committeeRole: household.committee_role,
+          bioNote: household.bio_note,
+          showInDirectory: Boolean(household.show_in_directory),
+          showOnMap: Boolean(household.show_on_map),
+          showPhone: Boolean(household.show_phone),
+          showEmail: Boolean(household.show_email),
+          privacyLocked: Boolean(household.privacy_locked),
+          privacyConsentedAt: household.privacy_consented_at,
+          lat: household.lat,
+          lng: household.lng,
+        }
+      : null,
+    prefs: {
+      preset: prefs.preset,
+      emailEnabled: Boolean(prefs.email_enabled),
+      pushEnabled: Boolean(prefs.push_enabled),
+      smsEnabled: Boolean(prefs.sms_enabled),
+      smsPhone: prefs.sms_phone,
+      quietStartHour: prefs.quiet_start_hour,
+      quietEndHour: prefs.quiet_end_hour,
+      pushDeviceCount: pushCountRow?.cnt || 0,
+    },
+  });
+});
+
+app.post('/api/auth/request', async (c) => {
+  const body = await safeJson<{ email: string }>(c.req);
+  const email = normalizeEmail(body.email || '');
+  if (!isValidEmail(email)) {
+    return c.json({ error: 'Enter a valid email address.' }, 400);
+  }
+
+  const ipHash = await sha256Hex(c.req.header('cf-connecting-ip') || 'local');
+  const ipOk = await checkRateLimit(c.env, `auth_req_ip:${ipHash}`, 10, 15);
+  if (!ipOk) {
+    return c.json({ error: 'Too many sign-in attempts. Wait a few minutes and try again.' }, 429);
+  }
+
+  const recent = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM auth_tokens WHERE email = ? AND created_at > datetime('now', '-15 minutes')`
+  )
+    .bind(email)
+    .first<{ cnt: number }>();
+  if ((recent?.cnt || 0) >= 5) {
+    return c.json({ error: 'Too many sign-in attempts for this email. Wait a few minutes and try again.' }, 429);
+  }
+
+  const resident = await c.env.DB.prepare(`SELECT id, full_name, email FROM residents WHERE email = ? AND status = 'active'`)
+    .bind(email)
+    .first<{ id: string; full_name: string; email: string }>();
+
+  // Byte-for-byte identical neutral message to prevent email enumeration
+  if (!resident) {
+    return c.json({ ok: true, message: NEUTRAL_LOGIN_MSG });
+  }
+
+  const code = randomSixDigitCode();
+  const linkToken = randomHex(28);
+  const codeHash = await sha256Hex(`${email}:${code}`);
+  const linkTokenHash = await sha256Hex(linkToken);
+  const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MINUTES * 60 * 1000)
+    .toISOString()
+    .replace('T', ' ')
+    .slice(0, 19);
+
+  await c.env.DB.prepare(
+    `INSERT INTO auth_tokens (id, email, code_hash, link_token_hash, expires_at, ip_hash, attempts)
+     VALUES (?, ?, ?, ?, ?, ?, 0)`
+  )
+    .bind(randomId('tok'), email, codeHash, linkTokenHash, expiresAt, ipHash)
+    .run();
+
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const magicLink = `${origin}/api/auth/verify?token=${encodeURIComponent(linkToken)}`;
+  const emailPayload = buildLoginEmail(origin, code, magicLink);
+  const outcome = await sendEmail(c.env, { to: resident.email, ...emailPayload });
+
+  await c.env.DB.prepare(
+    `INSERT INTO delivery_log (id, resident_id, channel, status, detail) VALUES (?, ?, 'auth_email', ?, ?)`
+  )
+    .bind(randomId('dlv'), resident.id, outcome.status, outcome.detail)
+    .run();
+
+  return c.json({ ok: true, message: NEUTRAL_LOGIN_MSG });
+});
+
+app.post('/api/auth/verify-code', async (c) => {
+  const body = await safeJson<{ email: string; code: string }>(c.req);
+  const email = normalizeEmail(body.email || '');
+  const code = (body.code || '').replace(/\D/g, '');
+  if (!isValidEmail(email) || code.length !== 6) {
+    return c.json({ error: 'Enter your email and the 6-digit code from your inbox.' }, 400);
+  }
+
+  const ipHash = await sha256Hex(c.req.header('cf-connecting-ip') || 'local');
+  const ipOk = await checkRateLimit(c.env, `auth_verify_ip:${ipHash}`, 15, 15);
+  if (!ipOk) {
+    return c.json({ error: 'Too many verification attempts. Wait 15 minutes and request a new code.' }, 429);
+  }
+
+  const codeHash = await sha256Hex(`${email}:${code}`);
+  const tokenRow = await c.env.DB.prepare(
+    `SELECT id FROM auth_tokens
+     WHERE email = ? AND code_hash = ? AND consumed_at IS NULL
+       AND attempts < ? AND expires_at > datetime('now')
+     ORDER BY created_at DESC LIMIT 1`
+  )
+    .bind(email, codeHash, MAX_OTP_ATTEMPTS)
+    .first<{ id: string }>();
+
+  if (!tokenRow) {
+    // Increment failed attempts on active tokens for this email so brute force locks out after 5 misses
+    await c.env.DB.prepare(
+      `UPDATE auth_tokens SET attempts = attempts + 1
+       WHERE email = ? AND consumed_at IS NULL AND expires_at > datetime('now')`
+    )
+      .bind(email)
+      .run();
+    return c.json({ error: 'That code is invalid or expired. Request a fresh code to continue.' }, 401);
+  }
+
+  const resident = await c.env.DB.prepare(`SELECT id FROM residents WHERE email = ? AND status = 'active'`)
+    .bind(email)
+    .first<{ id: string }>();
+  if (!resident) {
+    return c.json({ error: 'That code is invalid or expired.' }, 401);
+  }
+
+  // Consume token and invalidate any older unconsumed tokens for this email
+  await c.env.DB.prepare(
+    `UPDATE auth_tokens SET consumed_at = datetime('now') WHERE email = ? AND consumed_at IS NULL`
+  )
+    .bind(email)
+    .run();
+
+  const signedCookie = await createSessionForResident(c, resident.id);
+  setSessionCookieHeader(c, signedCookie);
+  return c.json({ ok: true });
+});
+
+// GET renders a safe POST confirmation page so corporate email link-scanners cannot burn the magic link
+app.get('/api/auth/verify', async (c) => {
+  const token = (c.req.query('token') || '').trim();
+  const siteName = escapeHtml(c.env.SITE_NAME || SITE_CONFIG.name);
+  const shortName = escapeHtml(SITE_CONFIG.shortName);
+  const p = SITE_CONFIG.theme?.light || {};
+  const bg = p.bg || '#F3F6FA';
+  const paper = p.paper || '#FFFFFF';
+  const line = p.line || '#D2DFEC';
+  const ink = p.ink || '#0B253C';
+  const body = p.body || '#23384A';
+  const navy = p.navy || '#0C3B60';
+  if (!token || !/^[a-f0-9]{40,80}$/i.test(token)) {
+    return c.html(
+      `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>That sign-in link has expired</h2><p>Magic links work once and expire after 15 minutes. Head back to ${siteName} to request a fresh code.</p><p><a href="/" style="color:${navy};font-weight:600;">Return to ${siteName}</a></p></body></html>`,
+      400
+    );
+  }
+  return c.html(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirm sign-in</title></head><body style="font-family:-apple-system,sans-serif;max-width:460px;margin:64px auto;padding:24px;color:${ink};background:${bg};"><div style="background:${paper};border:1px solid ${line};border-radius:12px;padding:28px;"><h2 style="margin:0 0 10px;color:${navy};">Complete your ${shortName} sign-in</h2><p style="margin:0 0 20px;color:${body};line-height:1.55;">Click the button below to finish signing in on this browser. This extra step stops automated email scanners from using up your link.</p><form method="POST" action="/api/auth/verify"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" style="background:${navy};color:#FFFFFF;border:0;border-radius:7px;padding:12px 20px;font-size:15px;font-weight:600;cursor:pointer;">Continue to ${siteName}</button></form></div></body></html>`
+  );
+});
+
+app.post('/api/auth/verify', async (c) => {
+  const form = await c.req.parseBody().catch(() => ({} as Record<string, string>));
+  const token = String(form.token || '').trim();
+  const siteName = escapeHtml(c.env.SITE_NAME || SITE_CONFIG.name);
+  const p = SITE_CONFIG.theme?.light || {};
+  const ink = p.ink || '#0B253C';
+  const navy = p.navy || '#0C3B60';
+  if (!token || !/^[a-f0-9]{40,80}$/i.test(token)) {
+    return c.redirect('/#signin-error', 302);
+  }
+
+  const linkHash = await sha256Hex(token);
+  const tokenRow = await c.env.DB.prepare(
+    `SELECT id, email FROM auth_tokens
+     WHERE link_token_hash = ? AND consumed_at IS NULL
+       AND attempts < ? AND expires_at > datetime('now')
+     LIMIT 1`
+  )
+    .bind(linkHash, MAX_OTP_ATTEMPTS)
+    .first<{ id: string; email: string }>();
+
+  if (!tokenRow) {
+    return c.html(
+      `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>That sign-in link has expired</h2><p>Magic links work once and expire after 15 minutes. Head back to ${siteName} to request a fresh code.</p><p><a href="/" style="color:${navy};font-weight:600;">Return to ${siteName}</a></p></body></html>`,
+      400
+    );
+  }
+
+  const resident = await c.env.DB.prepare(`SELECT id FROM residents WHERE email = ? AND status = 'active'`)
+    .bind(tokenRow.email)
+    .first<{ id: string }>();
+  if (!resident) {
+    return c.redirect('/', 302);
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE auth_tokens SET consumed_at = datetime('now') WHERE email = ? AND consumed_at IS NULL`
+  )
+    .bind(tokenRow.email)
+    .run();
+
+  const signedCookie = await createSessionForResident(c, resident.id);
+  setSessionCookieHeader(c, signedCookie);
+  return c.redirect('/#directory', 302);
+});
+
+app.post('/api/auth/logout', async (c) => {
+  const cookieVal =
+    getCookie(c, getSessionCookieName(c.req.url)) || getCookie(c, SESSION_COOKIE_DEV);
+  if (cookieVal) {
+    const rawToken = cookieVal.split('.')[0];
+    if (rawToken) {
+      const tokenHash = await sha256Hex(rawToken);
+      await c.env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(tokenHash).run();
+    }
+  }
+  deleteCookie(c, SESSION_COOKIE_HTTPS, { path: '/', secure: true });
+  deleteCookie(c, SESSION_COOKIE_DEV, { path: '/' });
+  return c.json({ ok: true });
+});
+
+app.post('/api/auth/logout-all', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+  const revokedCount = await revokeResidentSessions(c.env.DB, resident.id);
+  deleteCookie(c, SESSION_COOKIE_HTTPS, { path: '/', secure: true });
+  deleteCookie(c, SESSION_COOKIE_DEV, { path: '/' });
+  return c.json({ ok: true, revokedCount });
+});
+
+app.post('/api/auth/request-access', async (c) => {
+  const ipHash = await getClientIpHash(c);
+  const ipOk = await checkRateLimit(c.env, `access_req_ip:${ipHash}`, 5, 60);
+  if (!ipOk) {
+    return c.json({ error: 'Too many access requests from this network. Please try again later.' }, 429);
+  }
+
+  const body = await safeJson<{
+    fullName: string;
+    email: string;
+    addressLine: string;
+    phone: string;
+    note: string;
+    optInDirectory: boolean;
+  }>(c.req);
+  const fullName = (body.fullName || '').trim().slice(0, 120);
+  const email = normalizeEmail(body.email || '');
+  const addressLine = (body.addressLine || '').trim().slice(0, 140);
+  const phone = normalizePhone(body.phone || '').slice(0, 30);
+  const note = (body.note || '').trim().slice(0, 400);
+  const optInDirectory = body.optInDirectory ? 1 : 0;
+
+  if (!fullName || !isValidEmail(email) || !addressLine) {
+    return c.json({ error: `Name, email, and ${SITE_CONFIG.shortName} street address are required.` }, 400);
+  }
+
+  // Return identical neutral message whether email exists or not (zero enumeration)
+  const existing = await c.env.DB.prepare(`SELECT id FROM residents WHERE email = ? AND status = 'active'`)
+    .bind(email)
+    .first();
+  if (existing) {
+    return c.json({ ok: true, message: NEUTRAL_ACCESS_MSG });
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO access_requests (id, full_name, email, address_line, phone, note, opt_in_directory) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(randomId('req'), fullName, email, addressLine, phone, note, optInDirectory)
+    .run();
+
+  safeWaitUntil(
+    c,
+    (async () => {
+      const admins = await c.env.DB.prepare(
+        `SELECT email FROM residents WHERE role IN ('admin', 'board') AND status = 'active'`
+      ).all<{ email: string }>();
+      const origin = getTrustedOrigin(c.env, c.req.url);
+      for (const a of admins.results) {
+        await sendEmail(c.env, {
+          to: a.email,
+          subject: `New ${SITE_CONFIG.shortName} resident access request: ${fullName}`,
+          text: `${fullName} (${email}) at ${addressLine} requested access to ${SITE_CONFIG.name}.\n\nReview and approve in the Admin tab: ${origin}/#admin`,
+          html: `<p><strong>${escapeHtml(fullName)}</strong> (${escapeHtml(email)}) at <strong>${escapeHtml(addressLine)}</strong> requested access to ${escapeHtml(SITE_CONFIG.name)}.</p><p><a href="${escapeHtml(origin)}/#admin">Open the Admin panel to approve or deny</a></p>`,
+        });
+      }
+    })()
+  );
+
+  return c.json({ ok: true, message: NEUTRAL_ACCESS_MSG });
+});
+
+// ---------------------------------------------------------------------------
+// AUTHENTICATED RESIDENT DIRECTORY (STRICTLY PRIVATE - 401 WHEN SIGNED OUT)
+// ---------------------------------------------------------------------------
+app.get('/api/directory', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) {
+    return c.json({ error: `Sign in with your ${SITE_CONFIG.shortName} resident email to view the neighbor directory.` }, 401);
+  }
+
+  const households = await c.env.DB.prepare(
+    `SELECT * FROM households WHERE status = 'active' AND (show_in_directory = 1 OR id = ?) ORDER BY street_name ASC, CAST(street_number AS INTEGER) ASC, address_line ASC`
+  )
+    .bind(resident.household_id)
+    .all<HouseholdRecord>();
+
+  const residentsRows = await c.env.DB.prepare(
+    `SELECT household_id, email, phone FROM residents WHERE status = 'active' ORDER BY full_name ASC`
+  ).all<{ household_id: string; email: string; phone: string }>();
+
+  const byHousehold = new Map<string, Array<{ email: string; phone: string }>>();
+  for (const r of residentsRows.results) {
+    const list = byHousehold.get(r.household_id) || [];
+    list.push(r);
+    byHousehold.set(r.household_id, list);
+  }
+
+  const items = households.results.map((h) => {
+    const members = byHousehold.get(h.id) || [];
+    const isMine = h.id === resident.household_id;
+    const emails = h.show_email || isMine ? members.map((m) => m.email).filter(Boolean) : [];
+    const phones = h.show_phone || isMine
+      ? members.map((m) => formatPhoneDisplay(m.phone)).filter(Boolean)
+      : [];
+
+    const isPrivateAddr = h.address_line.startsWith('Address private');
+    return {
+      id: h.id,
+      isMine,
+      initials: makeInitials(h.display_name),
+      displayName: h.display_name,
+      addressLine: isPrivateAddr ? 'Address kept private' : h.address_line,
+      streetName: isPrivateAddr ? '' : h.street_name,
+      committeeRole: h.committee_role,
+      bioNote: h.bio_note,
+      coords: !isPrivateAddr && h.show_on_map && h.lat != null && h.lng != null ? [h.lat, h.lng] : null,
+      emails,
+      phones,
+      showInDirectory: Boolean(h.show_in_directory),
+      showOnMap: Boolean(h.show_on_map),
+      showPhone: Boolean(h.show_phone),
+      showEmail: Boolean(h.show_email),
+    };
+  });
+
+  const totalStats = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM households WHERE status = 'active') AS total_households, (SELECT COUNT(*) FROM residents WHERE status = 'active') AS total_residents`
+  ).first<{ total_households: number; total_residents: number }>();
+
+  return c.json({
+    households: items,
+    stats: {
+      visibleHouseholds: items.length,
+      totalHouseholds: totalStats?.total_households || items.length,
+      totalResidents: totalStats?.total_residents || 0,
+    },
+  });
+});
+
+app.patch('/api/directory/me', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+
+  const body = await safeJson<{
+    displayName: string;
+    committeeRole: string;
+    bioNote: string;
+    phone: string;
+    showInDirectory: boolean;
+    showOnMap: boolean;
+    showPhone: boolean;
+    showEmail: boolean;
+  }>(c.req);
+
+  const current = await c.env.DB.prepare(`SELECT * FROM households WHERE id = ?`)
+    .bind(resident.household_id)
+    .first<HouseholdRecord>();
+  if (!current) return c.json({ error: 'Household not found.' }, 404);
+
+  if (current.privacy_locked) {
+    const triesToEnable =
+      (body.showInDirectory === true && !current.show_in_directory) ||
+      (body.showOnMap === true && !current.show_on_map) ||
+      (body.showEmail === true && !current.show_email) ||
+      (body.showPhone === true && !current.show_phone);
+    if (triesToEnable) {
+      return c.json(
+        { error: 'Directory visibility for your household is locked by a site admin. Contact the Board to unlock.' },
+        403
+      );
+    }
+  }
+
+  const displayName = (body.displayName ?? current.display_name).trim().slice(0, 120) || current.display_name;
+  const committeeRole = (body.committeeRole ?? current.committee_role).trim().slice(0, 60);
+  const bioNote = (body.bioNote ?? current.bio_note).trim().slice(0, 400);
+  const showInDirectory = body.showInDirectory !== undefined ? (body.showInDirectory ? 1 : 0) : current.show_in_directory;
+  const showOnMap = body.showOnMap !== undefined ? (body.showOnMap ? 1 : 0) : current.show_on_map;
+  const showPhone = body.showPhone !== undefined ? (body.showPhone ? 1 : 0) : current.show_phone;
+  const showEmail = body.showEmail !== undefined ? (body.showEmail ? 1 : 0) : current.show_email;
+
+  await c.env.DB.prepare(
+    `UPDATE households
+     SET display_name = ?, committee_role = ?, bio_note = ?,
+         show_in_directory = ?, show_on_map = ?, show_phone = ?, show_email = ?,
+         privacy_consented_at = datetime('now'),
+         updated_at = datetime('now')
+     WHERE id = ?`
+  )
+    .bind(displayName, committeeRole, bioNote, showInDirectory, showOnMap, showPhone, showEmail, resident.household_id)
+    .run();
+
+  if (body.phone !== undefined) {
+    await c.env.DB.prepare(`UPDATE residents SET phone = ?, updated_at = datetime('now') WHERE id = ?`)
+      .bind(normalizePhone(body.phone).slice(0, 30), resident.id)
+      .run();
+  }
+
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// SUBSCRIPTIONS & LOW-FATIGUE NOTIFICATIONS
+// ---------------------------------------------------------------------------
+app.get('/api/notifications/prefs', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+  const prefs = await ensureNotificationPrefs(c.env.DB, resident.id);
+  const countRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE resident_id = ?`
+  )
+    .bind(resident.id)
+    .first<{ cnt: number }>();
+
+  return c.json({
+    preset: prefs.preset,
+    emailEnabled: Boolean(prefs.email_enabled),
+    pushEnabled: Boolean(prefs.push_enabled),
+    smsEnabled: Boolean(prefs.sms_enabled),
+    smsPhone: prefs.sms_phone,
+    quietStartHour: prefs.quiet_start_hour,
+    quietEndHour: prefs.quiet_end_hour,
+    pushDeviceCount: countRow?.cnt || 0,
+  });
+});
+
+app.patch('/api/notifications/prefs', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+
+  const current = await ensureNotificationPrefs(c.env.DB, resident.id);
+  const body = await safeJson<{
+    preset: NotificationPreset;
+    emailEnabled: boolean;
+    pushEnabled: boolean;
+    smsEnabled: boolean;
+    smsPhone: string;
+    quietStartHour: number;
+    quietEndHour: number;
+  }>(c.req);
+
+  const validPresets: NotificationPreset[] = ['essentials', 'balanced', 'everything'];
+  const preset = body.preset && validPresets.includes(body.preset) ? body.preset : current.preset;
+  const emailEnabled = body.emailEnabled !== undefined ? (body.emailEnabled ? 1 : 0) : current.email_enabled;
+  const pushEnabled = body.pushEnabled !== undefined ? (body.pushEnabled ? 1 : 0) : current.push_enabled;
+  const smsEnabled = body.smsEnabled !== undefined ? (body.smsEnabled ? 1 : 0) : current.sms_enabled;
+  const smsPhone = body.smsPhone !== undefined ? normalizePhone(body.smsPhone).slice(0, 30) : current.sms_phone;
+  const smsOptedInAt = smsEnabled && smsPhone ? new Date().toISOString() : current.sms_opted_in_at;
+  const quietStart =
+    typeof body.quietStartHour === 'number' && body.quietStartHour >= 0 && body.quietStartHour <= 23
+      ? Math.floor(body.quietStartHour)
+      : current.quiet_start_hour;
+  const quietEnd =
+    typeof body.quietEndHour === 'number' && body.quietEndHour >= 0 && body.quietEndHour <= 23
+      ? Math.floor(body.quietEndHour)
+      : current.quiet_end_hour;
+
+  await c.env.DB.prepare(
+    `UPDATE notification_prefs
+     SET preset = ?, email_enabled = ?, push_enabled = ?, sms_enabled = ?, sms_phone = ?,
+         sms_opted_in_at = ?, quiet_start_hour = ?, quiet_end_hour = ?, updated_at = datetime('now')
+     WHERE resident_id = ?`
+  )
+    .bind(preset, emailEnabled, pushEnabled, smsEnabled, smsPhone, smsOptedInAt, quietStart, quietEnd, resident.id)
+    .run();
+
+  return c.json({ ok: true, preset, emailEnabled: Boolean(emailEnabled), pushEnabled: Boolean(pushEnabled), smsEnabled: Boolean(smsEnabled) });
+});
+
+app.post('/api/notifications/push/subscribe', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+
+  const body = await safeJson<{ endpoint: string; keys: { p256dh?: string; auth?: string } }>(c.req);
+  const endpoint = (body.endpoint || '').trim();
+  const p256dh = (body.keys?.p256dh || '').trim();
+  const auth = (body.keys?.auth || '').trim();
+
+  // Strict Web Push SSRF allowlist: only official Apple/Google/Mozilla/Microsoft/Samsung push hosts
+  if (!isAllowedPushEndpoint(endpoint) || p256dh.length < 40 || p256dh.length > 140 || auth.length < 16 || auth.length > 64) {
+    return c.json({ error: 'Invalid or unsupported browser push subscription endpoint.' }, 400);
+  }
+
+  await ensureNotificationPrefs(c.env.DB, resident.id);
+  const ua = (c.req.header('user-agent') || '').slice(0, 220);
+
+  await c.env.DB.prepare(
+    `INSERT INTO push_subscriptions (id, resident_id, endpoint, p256dh, auth, user_agent)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(endpoint) DO UPDATE SET resident_id = excluded.resident_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent`
+  )
+    .bind(randomId('psh'), resident.id, endpoint, p256dh, auth, ua)
+    .run();
+
+  await c.env.DB.prepare(
+    `UPDATE notification_prefs SET push_enabled = 1, updated_at = datetime('now') WHERE resident_id = ?`
+  )
+    .bind(resident.id)
+    .run();
+
+  return c.json({ ok: true });
+});
+
+app.delete('/api/notifications/push/subscribe', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+
+  const body = await safeJson<{ endpoint: string }>(c.req);
+  if (body.endpoint) {
+    await c.env.DB.prepare(`DELETE FROM push_subscriptions WHERE resident_id = ? AND endpoint = ?`)
+      .bind(resident.id, body.endpoint)
+      .run();
+  } else {
+    await c.env.DB.prepare(`DELETE FROM push_subscriptions WHERE resident_id = ?`)
+      .bind(resident.id)
+      .run();
+  }
+
+  const remaining = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE resident_id = ?`
+  )
+    .bind(resident.id)
+    .first<{ cnt: number }>();
+
+  if (!remaining?.cnt) {
+    await c.env.DB.prepare(
+      `UPDATE notification_prefs SET push_enabled = 0, updated_at = datetime('now') WHERE resident_id = ?`
+    )
+      .bind(resident.id)
+      .run();
+  }
+  return c.json({ ok: true, remaining: remaining?.cnt || 0 });
+});
+
+app.post('/api/notifications/test-push', async (c) => {
+  const resident = c.get('resident');
+  if (!resident) return c.json({ error: 'Sign in required.' }, 401);
+  if (!c.env.VAPID_PUBLIC_KEY || !c.env.VAPID_PRIVATE_KEY) {
+    return c.json({ error: 'Web Push keys are not configured on this server yet.' }, 503);
+  }
+
+  const ok = await checkRateLimit(c.env, `test_push:${resident.id}`, 5, 15);
+  if (!ok) {
+    return c.json({ error: 'Too many test notifications in a short window. Try again in a few minutes.' }, 429);
+  }
+
+  const subs = await c.env.DB.prepare(
+    `SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE resident_id = ?`
+  )
+    .bind(resident.id)
+    .all<{ id: string; endpoint: string; p256dh: string; auth: string }>();
+
+  if (subs.results.length === 0) {
+    return c.json({ error: 'Enable notifications on this device first before sending a test.' }, 400);
+  }
+
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  let delivered = 0;
+  const details: string[] = [];
+
+  for (const sub of subs.results) {
+    if (!isAllowedPushEndpoint(sub.endpoint)) continue;
+    const res = await sendWebPush(
+      sub,
+      {
+        title: c.env.SITE_NAME || SITE_CONFIG.name,
+        body: 'Desktop & mobile alerts are working. You will only hear from us based on the frequency you picked.',
+        url: `${origin}/#alerts`,
+        tag: `${SITE_CONFIG.slug}-test`,
+        urgency: 'normal',
+      },
+      {
+        subject: c.env.VAPID_SUBJECT || SITE_CONFIG.vapidSubject || `mailto:${c.env.MAIL_FROM || SITE_CONFIG.mailFrom}`,
+        publicKey: c.env.VAPID_PUBLIC_KEY,
+        privateKey: c.env.VAPID_PRIVATE_KEY,
+      }
+    );
+    if (res.ok) delivered++;
+    if (res.gone) {
+      await c.env.DB.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).bind(sub.id).run();
+    }
+    details.push(res.detail);
+  }
+
+  return c.json({ ok: delivered > 0, delivered, totalDevices: subs.results.length, details });
+});
+
+// Safe POST-confirmed unsubscribe so email link scanners cannot accidentally opt residents out
+app.get('/api/notifications/unsubscribe', (c) => {
+  const token = (c.req.query('token') || '').trim();
+  const shortName = escapeHtml(SITE_CONFIG.shortName);
+  const p = SITE_CONFIG.theme?.light || {};
+  const bg = p.bg || '#F3F6FA';
+  const paper = p.paper || '#FFFFFF';
+  const line = p.line || '#D2DFEC';
+  const ink = p.ink || '#0B253C';
+  const body = p.body || '#23384A';
+  const navy = p.navy || '#0C3B60';
+  return c.html(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe from ${shortName} emails</title></head><body style="font-family:-apple-system,sans-serif;max-width:460px;margin:64px auto;padding:24px;color:${ink};background:${bg};"><div style="background:${paper};border:1px solid ${line};border-radius:12px;padding:28px;"><h2 style="margin:0 0 10px;color:${navy};">Unsubscribe from ${shortName} emails?</h2><p style="margin:0 0 20px;color:${body};line-height:1.55;">Confirm below to stop receiving neighborhood update emails. You can turn them back on anytime in the Alerts tab.</p><form method="POST" action="/api/notifications/unsubscribe"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" style="background:${navy};color:#FFFFFF;border:0;border-radius:7px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer;">Confirm email unsubscribe</button></form></div></body></html>`
+  );
+});
+
+app.post('/api/notifications/unsubscribe', async (c) => {
+  const form = await c.req.parseBody().catch(() => ({} as Record<string, string>));
+  const token = String(form.token || c.req.query('token') || '').trim();
+  const shortName = escapeHtml(SITE_CONFIG.shortName);
+  const p = SITE_CONFIG.theme?.light || {};
+  const ink = p.ink || '#0B253C';
+  const navy = p.navy || '#0C3B60';
+  if (token) {
+    await c.env.DB.prepare(
+      `UPDATE notification_prefs SET email_enabled = 0, updated_at = datetime('now') WHERE unsubscribe_token = ?`
+    )
+      .bind(token)
+      .run();
+  }
+  return c.html(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email preferences updated</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>You're unsubscribed from ${shortName} emails</h2><p>You won't receive neighborhood update emails from this site anymore. You can turn emails or desktop alerts back on anytime in the Alerts tab.</p><p><a href="/#alerts" style="color:${navy};font-weight:600;">Manage your alert settings</a></p></body></html>`
+  );
+});
+
+// ---------------------------------------------------------------------------
+// PUBLIC UPDATES FEED (EDGE-CACHED WITH INVALIDATION ON PUBLISH)
+// ---------------------------------------------------------------------------
+function invalidatePublicFeedCaches(c: { req: { url: string }; executionCtx?: { waitUntil?: (p: Promise<unknown>) => void } }) {
+  const cache = getDefaultCache();
+  if (!cache) return;
+  const origin = new URL(c.req.url).origin;
+  safeWaitUntil(
+    c,
+    Promise.all([
+      cache.delete(new Request(`${origin}/api/updates`, { method: 'GET' })),
+      cache.delete(new Request(`${origin}/podcast.xml`, { method: 'GET' })),
+    ])
+  );
+}
+
+app.get('/api/updates', async (c) => {
+  const cache = getDefaultCache();
+  const origin = new URL(c.req.url).origin;
+  const cacheKey = new Request(`${origin}/api/updates`, { method: 'GET' });
+  const ifNoneMatch = c.req.header('if-none-match');
+
+  if (cache) {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const etag = cached.headers.get('etag');
+      if (ifNoneMatch && etag && ifNoneMatch.trim() === etag) {
+        return new Response(null, { status: 304, headers: new Headers(cached.headers) });
+      }
+      const headers = new Headers(cached.headers);
+      headers.set('X-Cache', 'HIT');
+      return new Response(cached.body, { status: cached.status, headers });
+    }
+  }
+
+  const rows = await c.env.DB.prepare(
+    `SELECT id, slug, title, category, author_label, is_official, ai_assisted,
+            audio_url, audio_duration, summary, body_paragraphs_json, published_at
+     FROM updates ORDER BY published_at DESC LIMIT 20`
+  ).all<UpdateRecord>();
+
+  const updates = rows.results.map((u) => {
+    let paragraphs: string[] = [];
+    try {
+      paragraphs = JSON.parse(u.body_paragraphs_json);
+    } catch {
+      paragraphs = [u.summary];
+    }
+    return {
+      id: u.id,
+      slug: u.slug,
+      title: u.title,
+      category: u.category,
+      authorLabel: u.author_label,
+      isOfficial: Boolean(u.is_official),
+      aiAssisted: Boolean(u.ai_assisted),
+      audioUrl: u.audio_url,
+      audioDuration: u.audio_duration,
+      summary: u.summary,
+      paragraphs,
+      publishedAt: u.published_at,
+    };
+  });
+
+  const payload = JSON.stringify({ updates });
+  const etag = `"upd-${await sha256Hex(payload).then((h) => h.slice(0, 16))}"`;
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=15, s-maxage=300, stale-while-revalidate=600',
+    ETag: etag,
+    'X-Cache': 'MISS',
+  });
+
+  if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+    return new Response(null, { status: 304, headers });
+  }
+
+  const res = new Response(payload, { status: 200, headers });
+  if (cache) {
+    safeWaitUntil(c, cache.put(cacheKey, res.clone()));
+  }
+  return res;
+});
+
+// ---------------------------------------------------------------------------
+// BOARD / ADMIN ENDPOINTS
+// ---------------------------------------------------------------------------
+app.get('/api/admin/overview', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const stats = await c.env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM households WHERE status = 'active') AS households,
+       (SELECT COUNT(*) FROM residents WHERE status = 'active') AS residents,
+       (SELECT COUNT(*) FROM residents WHERE status = 'archived') AS archived_residents,
+       (SELECT COUNT(*) FROM residents WHERE status = 'active' AND role = 'admin') AS active_admins,
+       (SELECT COUNT(*) FROM residents WHERE status = 'active' AND role = 'board') AS active_board,
+       (SELECT COUNT(*) FROM push_subscriptions p JOIN residents r ON r.id = p.resident_id WHERE r.status = 'active') AS push_devices,
+       (SELECT COUNT(*) FROM access_requests WHERE status = 'pending') AS pending_requests,
+       (SELECT COUNT(*) FROM updates) AS updates_count`
+  ).first();
+
+  const requests = await c.env.DB.prepare(
+    `SELECT * FROM access_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 50`
+  ).all();
+
+  const logs = await c.env.DB.prepare(
+    `SELECT d.id, d.channel, d.status, d.detail, d.created_at, r.email
+     FROM delivery_log d
+     LEFT JOIN residents r ON r.id = d.resident_id
+     ORDER BY d.created_at DESC LIMIT 25`
+  ).all();
+
+  const recentAuditLogs = await listAuditLogs(c.env.DB, { limit: 25 });
+
+  return c.json({
+    currentRole: resident.role,
+    stats,
+    pendingRequests: requests.results,
+    recentLogs: logs.results,
+    recentAuditLogs,
+  });
+});
+
+app.get('/api/admin/audit-logs', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const action = (c.req.query('action') || '').trim();
+  const limit = Number.parseInt(c.req.query('limit') || '50', 10);
+  const offset = Number.parseInt(c.req.query('offset') || '0', 10);
+  const logs = await listAuditLogs(c.env.DB, {
+    action,
+    limit: Number.isFinite(limit) ? limit : 50,
+    offset: Number.isFinite(offset) ? offset : 0,
+  });
+  return c.json({ logs });
+});
+
+app.get('/api/admin/residents', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const statusFilter = (c.req.query('status') || 'active').trim();
+  const q = (c.req.query('q') || '').trim().toLowerCase();
+
+  const whereClause =
+    statusFilter === 'archived'
+      ? `WHERE r.status = 'archived'`
+      : statusFilter === 'all'
+        ? ''
+        : `WHERE r.status = 'active'`;
+
+  const rows = await c.env.DB.prepare(
+    `SELECT r.id, r.household_id, r.full_name, r.email, r.phone, r.role, r.status,
+            r.verified_at, r.archived_at, r.archived_reason, r.source, r.last_synced_at, r.role_updated_at,
+            h.address_line, h.display_name, h.committee_role, h.status AS household_status,
+            h.show_in_directory, h.show_on_map, h.show_email, h.show_phone,
+            h.privacy_locked, h.privacy_override_note, h.privacy_consented_at,
+            (SELECT COUNT(*) FROM sessions s WHERE s.resident_id = r.id AND s.expires_at > datetime('now')) AS active_sessions,
+            (SELECT COUNT(*) FROM push_subscriptions p WHERE p.resident_id = r.id) AS push_devices
+     FROM residents r
+     JOIN households h ON h.id = r.household_id
+     ${whereClause}
+     ORDER BY CASE r.role WHEN 'admin' THEN 0 WHEN 'board' THEN 1 ELSE 2 END, r.full_name ASC
+     LIMIT 500`
+  ).all<{
+    id: string;
+    household_id: string;
+    full_name: string;
+    email: string;
+    phone: string;
+    role: string;
+    status: string;
+    verified_at: string | null;
+    archived_at: string | null;
+    archived_reason: string;
+    source: string;
+    last_synced_at: string | null;
+    role_updated_at: string | null;
+    address_line: string;
+    display_name: string;
+    committee_role: string;
+    household_status: string;
+    show_in_directory: number;
+    show_on_map: number;
+    show_email: number;
+    show_phone: number;
+    privacy_locked: number;
+    privacy_override_note: string;
+    privacy_consented_at: string | null;
+    active_sessions: number;
+    push_devices: number;
+  }>();
+
+  const filtered = q
+    ? rows.results.filter(
+        (r) =>
+          r.full_name.toLowerCase().includes(q) ||
+          r.email.toLowerCase().includes(q) ||
+          r.address_line.toLowerCase().includes(q) ||
+          r.role.toLowerCase().includes(q)
+      )
+    : rows.results;
+
+  const adminCountRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM residents WHERE role = 'admin' AND status = 'active'`
+  ).first<{ cnt: number }>();
+
+  return c.json({
+    residents: filtered.map((r) => ({
+      id: r.id,
+      householdId: r.household_id,
+      fullName: r.full_name,
+      email: r.email,
+      phone: formatPhoneDisplay(r.phone),
+      role: r.role,
+      status: r.status,
+      verifiedAt: r.verified_at,
+      archivedAt: r.archived_at,
+      archivedReason: r.archived_reason,
+      source: r.source,
+      lastSyncedAt: r.last_synced_at,
+      roleUpdatedAt: r.role_updated_at,
+      activeSessions: r.active_sessions,
+      pushDevices: r.push_devices,
+      household: {
+        id: r.household_id,
+        addressLine: r.address_line,
+        displayName: r.display_name,
+        committeeRole: r.committee_role,
+        status: r.household_status,
+        showInDirectory: Boolean(r.show_in_directory),
+        showOnMap: Boolean(r.show_on_map),
+        showEmail: Boolean(r.show_email),
+        showPhone: Boolean(r.show_phone),
+        privacyLocked: Boolean(r.privacy_locked),
+        privacyOverrideNote: r.privacy_override_note,
+        privacyConsentedAt: r.privacy_consented_at,
+      },
+    })),
+    activeAdminCount: adminCountRow?.cnt || 0,
+  });
+});
+
+app.patch('/api/admin/residents/:id/role', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveFullAdmin(resident)) return c.json({ error: 'Site Admin role required to change roles.' }, 403);
+
+  const body = await safeJson<{ role: string; reason: string }>(c.req);
+  if (!isValidRole(body.role)) {
+    return c.json({ error: 'Role must be resident, board, or admin.' }, 400);
+  }
+
+  const res = await changeResidentRole({
+    db: c.env.DB,
+    actor: resident,
+    targetResidentId: c.req.param('id'),
+    newRole: body.role,
+    reason: body.reason || '',
+    ipHash: await getClientIpHash(c),
+  });
+
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  if (res.selfDemoted) {
+    deleteCookie(c, SESSION_COOKIE_HTTPS, { path: '/', secure: true });
+    deleteCookie(c, SESSION_COOKIE_DEV, { path: '/' });
+  }
+  return c.json(res);
+});
+
+app.post('/api/admin/residents/:id/revoke-sessions', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveFullAdmin(resident)) return c.json({ error: 'Site Admin role required to revoke sessions.' }, 403);
+
+  const body = await safeJson<{ reason: string }>(c.req);
+  const res = await revokeTargetResidentSessions({
+    db: c.env.DB,
+    actor: resident,
+    targetResidentId: c.req.param('id'),
+    reason: body.reason || '',
+    ipHash: await getClientIpHash(c),
+  });
+
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  if (res.selfRevoked) {
+    deleteCookie(c, SESSION_COOKIE_HTTPS, { path: '/', secure: true });
+    deleteCookie(c, SESSION_COOKIE_DEV, { path: '/' });
+  }
+  return c.json(res);
+});
+
+app.post('/api/admin/residents/:id/offboard', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveFullAdmin(resident)) return c.json({ error: 'Site Admin role required to offboard residents.' }, 403);
+
+  const body = await safeJson<{ reason: string }>(c.req);
+  const res = await offboardResident({
+    db: c.env.DB,
+    actor: resident,
+    targetResidentId: c.req.param('id'),
+    reason: body.reason || '',
+    ipHash: await getClientIpHash(c),
+  });
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  return c.json(res);
+});
+
+app.post('/api/admin/residents/:id/restore', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveFullAdmin(resident)) return c.json({ error: 'Site Admin role required to restore residents.' }, 403);
+
+  const body = await safeJson<{ reason: string }>(c.req);
+  const res = await restoreResident({
+    db: c.env.DB,
+    actor: resident,
+    targetResidentId: c.req.param('id'),
+    reason: body.reason || '',
+    ipHash: await getClientIpHash(c),
+  });
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  return c.json(res);
+});
+
+app.post('/api/admin/households/:id/offboard', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveFullAdmin(resident)) return c.json({ error: 'Site Admin role required to archive households.' }, 403);
+
+  const body = await safeJson<{ reason: string }>(c.req);
+  const res = await offboardHousehold({
+    db: c.env.DB,
+    actor: resident,
+    householdId: c.req.param('id'),
+    reason: body.reason || '',
+    ipHash: await getClientIpHash(c),
+  });
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  return c.json(res);
+});
+
+app.patch('/api/admin/households/:id/privacy', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveFullAdmin(resident)) return c.json({ error: 'Site Admin role required for privacy overrides.' }, 403);
+
+  const body = await safeJson<{
+    showInDirectory?: boolean;
+    showOnMap?: boolean;
+    showEmail?: boolean;
+    showPhone?: boolean;
+    privacyLocked?: boolean;
+    clearBioNote?: boolean;
+    clearCommitteeRole?: boolean;
+    reason?: string;
+  }>(c.req);
+
+  const res = await applyHouseholdPrivacyOverride({
+    db: c.env.DB,
+    actor: resident,
+    householdId: c.req.param('id'),
+    input: body,
+    ipHash: await getClientIpHash(c),
+  });
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  return c.json(res);
+});
+
+app.post('/api/admin/updates/preview', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const body = await safeJson<{ category: UpdateCategory }>(c.req);
+  const category: UpdateCategory =
+    body.category === 'urgent' || body.category === 'community' ? body.category : 'seasonal';
+
+  const rows = await c.env.DB.prepare(
+    `SELECT r.id,
+            COALESCE(p.preset, 'balanced') AS preset,
+            COALESCE(p.email_enabled, 1) AS email_enabled,
+            COALESCE(p.push_enabled, 0) AS push_enabled,
+            COALESCE(p.sms_enabled, 0) AS sms_enabled,
+            COALESCE(p.sms_phone, '') AS sms_phone,
+            (SELECT COUNT(*) FROM push_subscriptions s WHERE s.resident_id = r.id) AS push_devices
+     FROM residents r
+     LEFT JOIN notification_prefs p ON p.resident_id = r.id
+     WHERE r.status = 'active'`
+  ).all<{
+    id: string;
+    preset: NotificationPreset;
+    email_enabled: number;
+    push_enabled: number;
+    sms_enabled: number;
+    sms_phone: string;
+    push_devices: number;
+  }>();
+
+  let matchedResidents = 0;
+  let emailCount = 0;
+  let pushCount = 0;
+  let smsCount = 0;
+
+  for (const r of rows.results) {
+    if (!shouldDeliverForPreset(r.preset, category)) continue;
+    matchedResidents++;
+    if (r.email_enabled) emailCount++;
+    if (r.push_enabled && r.push_devices > 0) pushCount += r.push_devices;
+    if (r.sms_enabled && r.sms_phone && (category === 'urgent' || r.preset === 'everything')) smsCount++;
+  }
+
+  return c.json({ category, matchedResidents, emailCount, pushCount, smsCount });
+});
+
+app.post('/api/admin/updates', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const body = await safeJson<{
+    title: string;
+    category: UpdateCategory;
+    authorLabel: string;
+    isOfficial: boolean;
+    aiAssisted: boolean;
+    bodyText: string;
+    sendNotifications: boolean;
+  }>(c.req);
+
+  const title = (body.title || '').trim().slice(0, 140);
+  const category: UpdateCategory =
+    body.category === 'urgent' || body.category === 'community' ? body.category : 'seasonal';
+  const authorLabel = (body.authorLabel || resident.full_name).trim().slice(0, 100);
+  const isOfficial = body.isOfficial ? 1 : 0;
+  const aiAssisted = body.aiAssisted ? 1 : 0;
+  const paragraphs = (body.bodyText || '')
+    .slice(0, 12000)
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (!title || paragraphs.length === 0) {
+    return c.json({ error: 'Enter a headline and at least one paragraph.' }, 400);
+  }
+
+  const id = randomId('upd');
+  const slug = `${slugify(title)}-${Date.now().toString(36).slice(-4)}`;
+  const summary = paragraphs[0].slice(0, 220);
+  const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  const record: UpdateRecord = {
+    id,
+    slug,
+    title,
+    category,
+    author_label: authorLabel,
+    is_official: isOfficial,
+    ai_assisted: aiAssisted,
+    audio_url: null,
+    audio_duration: null,
+    summary,
+    body_paragraphs_json: JSON.stringify(paragraphs),
+    published_at: nowIso,
+    published_by_resident_id: resident.id,
+    notified_email_count: 0,
+    notified_push_count: 0,
+    notified_sms_count: 0,
+  };
+
+  await c.env.DB.prepare(
+    `INSERT INTO updates (id, slug, title, category, author_label, is_official, ai_assisted, summary, body_paragraphs_json, published_at, published_by_resident_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      record.id,
+      record.slug,
+      record.title,
+      record.category,
+      record.author_label,
+      record.is_official,
+      record.ai_assisted,
+      record.summary,
+      record.body_paragraphs_json,
+      record.published_at,
+      record.published_by_resident_id
+    )
+    .run();
+
+  invalidatePublicFeedCaches(c);
+  await recordAuditEvent(c.env.DB, {
+    actorResidentId: resident.id,
+    actorEmail: resident.email,
+    actorRole: resident.role,
+    action: 'update.published',
+    targetType: 'update',
+    targetId: id,
+    targetLabel: title,
+    metadata: {
+      slug,
+      category,
+      isOfficial: Boolean(isOfficial),
+      aiAssisted: Boolean(aiAssisted),
+      sendNotifications: body.sendNotifications !== false,
+    },
+    ipHash: await getClientIpHash(c),
+  });
+
+  if (body.sendNotifications !== false) {
+    safeWaitUntil(c, dispatchUpdateNotifications(c.env, record));
+  }
+
+  return c.json({ ok: true, id, slug });
+});
+
+app.post('/api/admin/access-requests/:id/decision', async (c) => {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const reqId = c.req.param('id');
+  const body = await safeJson<{ decision: 'approve' | 'deny'; reason?: string }>(c.req);
+  if (body.decision !== 'approve' && body.decision !== 'deny') {
+    return c.json({ error: 'Decision must be approve or deny.' }, 400);
+  }
+
+  const reqRow = await c.env.DB.prepare(`SELECT * FROM access_requests WHERE id = ?`)
+    .bind(reqId)
+    .first<{
+      id: string;
+      full_name: string;
+      email: string;
+      address_line: string;
+      phone: string;
+      status: string;
+      opt_in_directory?: number;
+    }>();
+  if (!reqRow) return c.json({ error: 'Request not found.' }, 404);
+  if (reqRow.status !== 'pending') {
+    return c.json({ error: 'This access request has already been reviewed.' }, 409);
+  }
+
+  const ipHash = await getClientIpHash(c);
+
+  if (body.decision === 'deny') {
+    await c.env.DB.prepare(
+      `UPDATE access_requests SET status = 'denied', reviewed_at = datetime('now'), reviewed_by_resident_id = ? WHERE id = ?`
+    )
+      .bind(resident.id, reqId)
+      .run();
+
+    await recordAuditEvent(c.env.DB, {
+      actorResidentId: resident.id,
+      actorEmail: resident.email,
+      actorRole: resident.role,
+      action: 'access_request.denied',
+      targetType: 'access_request',
+      targetId: reqId,
+      targetLabel: `${reqRow.full_name} <${reqRow.email}> (${reqRow.address_line})`,
+      reason: (body.reason || 'Denied by board/admin').slice(0, 400),
+      ipHash,
+    });
+    return c.json({ ok: true, status: 'denied' });
+  }
+
+  const geo = parseAndGeocodeAddress(reqRow.address_line);
+  const hh = await c.env.DB.prepare(`SELECT id, status FROM households WHERE LOWER(address_line) = LOWER(?)`)
+    .bind(geo.addressLine)
+    .first<{ id: string; status: string }>();
+
+  const optInFlag = reqRow.opt_in_directory ? 1 : 0;
+  let householdId = hh?.id;
+  if (!householdId) {
+    householdId = randomId('hh');
+    await c.env.DB.prepare(
+      `INSERT INTO households
+       (id, street_number, street_name, address_line, lat, lng, display_name,
+        show_in_directory, show_on_map, show_phone, show_email, status, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', 'access_request')`
+    )
+      .bind(
+        householdId,
+        geo.streetNumber,
+        geo.streetName,
+        geo.addressLine,
+        geo.lat,
+        geo.lng,
+        reqRow.full_name,
+        optInFlag,
+        optInFlag,
+        optInFlag
+      )
+      .run();
+  } else if (hh?.status === 'archived') {
+    await c.env.DB.prepare(
+      `UPDATE households
+       SET status = 'active',
+           archived_at = NULL,
+           archived_reason = '',
+           display_name = ?,
+           committee_role = '',
+           bio_note = '',
+           privacy_locked = 0,
+           privacy_override_note = '',
+           show_in_directory = ?,
+           show_on_map = ?,
+           show_phone = 0,
+           show_email = ?,
+           source = 'access_request',
+           updated_at = datetime('now')
+       WHERE id = ?`
+    )
+      .bind(reqRow.full_name, optInFlag, optInFlag, optInFlag, householdId)
+      .run();
+  }
+
+  const normalizedEmail = normalizeEmail(reqRow.email);
+  const existingRes = await c.env.DB.prepare(`SELECT id, status FROM residents WHERE email = ?`)
+    .bind(normalizedEmail)
+    .first<{ id: string; status: string }>();
+
+  let savedResidentId = existingRes?.id;
+  if (!existingRes) {
+    savedResidentId = randomId('res');
+    await c.env.DB.prepare(
+      `INSERT INTO residents (id, household_id, full_name, email, phone, role, status, source)
+       VALUES (?, ?, ?, ?, ?, 'resident', 'active', 'access_request')`
+    )
+      .bind(savedResidentId, householdId, reqRow.full_name, normalizedEmail, reqRow.phone)
+      .run();
+  } else if (existingRes.status === 'archived') {
+    await c.env.DB.prepare(
+      `UPDATE residents
+       SET household_id = ?,
+           full_name = ?,
+           phone = ?,
+           role = 'resident',
+           status = 'active',
+           archived_at = NULL,
+           archived_by_resident_id = NULL,
+           archived_reason = '',
+           source = 'access_request',
+           updated_at = datetime('now')
+       WHERE id = ?`
+    )
+      .bind(householdId, reqRow.full_name, reqRow.phone, existingRes.id)
+      .run();
+  }
+
+  if (savedResidentId) {
+    await ensureNotificationPrefs(c.env.DB, savedResidentId);
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE access_requests SET status = 'approved', reviewed_at = datetime('now'), reviewed_by_resident_id = ? WHERE id = ?`
+  )
+    .bind(resident.id, reqId)
+    .run();
+
+  await recordAuditEvent(c.env.DB, {
+    actorResidentId: resident.id,
+    actorEmail: resident.email,
+    actorRole: resident.role,
+    action: 'access_request.approved',
+    targetType: 'access_request',
+    targetId: reqId,
+    targetLabel: `${reqRow.full_name} <${normalizedEmail}> (${geo.addressLine})`,
+    reason: (body.reason || 'Approved by board/admin').slice(0, 400),
+    metadata: {
+      householdId,
+      residentId: savedResidentId,
+      optInDirectory: Boolean(optInFlag),
+    },
+    ipHash,
+  });
+
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  safeWaitUntil(
+    c,
+    sendEmail(c.env, {
+      to: reqRow.email,
+      subject: `Your ${SITE_CONFIG.name} access is approved`,
+      text: `Hi ${reqRow.full_name},\n\nYour resident access for ${geo.addressLine} is now active. Visit ${origin} and enter your email to get a 6-digit sign-in code.\n\n${SITE_CONFIG.name}`,
+      html: `<p>Hi ${escapeHtml(reqRow.full_name)},</p><p>Your resident access for <strong>${escapeHtml(geo.addressLine)}</strong> is now active. Visit <a href="${escapeHtml(origin)}">${escapeHtml(origin)}</a> and enter your email to sign in.</p>`,
+    })
+  );
+
+  return c.json({ ok: true, status: 'approved' });
+});
+
+async function handleDirectoryImportRequest(
+  c: {
+    env: WorkerEnv;
+    req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };
+    get: (key: 'resident') => ResidentRecord | null;
+    json: (data: unknown, status?: 200 | 400 | 403 | 404 | 409 | 413) => Response;
+  },
+  forceDryRun: boolean
+): Promise<Response> {
+  const resident = c.get('resident');
+  if (!isActiveBoardOrAdmin(resident)) return c.json({ error: 'Board or admin access required.' }, 403);
+
+  const body = await safeJson<{
+    csv: string;
+    rows: ImportRowInput[];
+    dryRun: boolean;
+    initialVisibility: 'hidden' | 'directory';
+    archiveResidentIds: string[];
+    archiveReason: string;
+  }>(c.req);
+
+  if (body.csv && body.csv.length > MAX_CSV_BYTES) {
+    return c.json({ error: 'CSV upload exceeds the 512 KB limit.' }, 413);
+  }
+
+  let rawWarnings: ReturnType<typeof parseCsvRows>['warnings'] = [];
+  let inputRows: ImportRowInput[] = [];
+  let payloadText = '';
+
+  if (Array.isArray(body.rows)) {
+    inputRows = body.rows.slice(0, MAX_CSV_ROWS);
+    payloadText = JSON.stringify(inputRows);
+  } else if (body.csv) {
+    const parsed = parseCsvRows(body.csv);
+    inputRows = parsed.rows;
+    rawWarnings = parsed.warnings;
+    payloadText = body.csv;
+  }
+
+  if (inputRows.length === 0) {
+    return c.json(
+      { error: 'Provide either a CSV export with header row (name, email, address, phone) or a rows array.' },
+      400
+    );
+  }
+
+  const initialVisibility: 'hidden' | 'directory' =
+    body.initialVisibility === 'directory' ? 'directory' : 'hidden';
+
+  if (forceDryRun || body.dryRun === true) {
+    const preview = await analyzeDirectoryImport({
+      db: c.env.DB,
+      inputRows,
+      initialVisibility,
+      rawWarnings,
+      payloadText,
+    });
+    return c.json({ ok: true, dryRun: true, ...preview });
+  }
+
+  const payloadDigest = await sha256Hex(payloadText);
+  const res = await executeDirectoryImport({
+    db: c.env.DB,
+    actor: resident,
+    inputRows,
+    initialVisibility,
+    archiveResidentIds: Array.isArray(body.archiveResidentIds) ? body.archiveResidentIds : [],
+    archiveReason: body.archiveReason,
+    payloadDigest,
+    ipHash: await getClientIpHash(c),
+  });
+
+  if (!res.ok) return c.json({ error: res.error }, res.status);
+  return c.json(res);
+}
+
+app.post('/api/admin/directory/import/preview', (c) => handleDirectoryImportRequest(c, true));
+app.post('/api/admin/directory/import', (c) => handleDirectoryImportRequest(c, false));
+
+// ---------------------------------------------------------------------------
+// APPLE PODCASTS / RSS 2.0 AUDIO FEED (/podcast.xml)
+// ---------------------------------------------------------------------------
+app.get('/podcast.xml', async (c) => {
+  if (!SITE_CONFIG.podcast?.enabled) {
+    return c.text('Podcast feed is disabled for this neighborhood.', 404);
+  }
+  const cache = getDefaultCache();
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const reqOrigin = new URL(c.req.url).origin;
+  const cacheKey = new Request(`${reqOrigin}/podcast.xml`, { method: 'GET' });
+  const ifNoneMatch = c.req.header('if-none-match');
+
+  if (cache) {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const etag = cached.headers.get('etag');
+      if (ifNoneMatch && etag && ifNoneMatch.trim() === etag) {
+        return new Response(null, { status: 304, headers: new Headers(cached.headers) });
+      }
+      const headers = new Headers(cached.headers);
+      headers.set('X-Cache', 'HIT');
+      return new Response(cached.body, { status: cached.status, headers });
+    }
+  }
+
+  const feedUrl = `${origin}/podcast.xml`;
+  const coverUrl = `${origin}${SITE_CONFIG.podcast.coverImage || SITE_CONFIG.branding.podcastCover}`;
+  const baseEp = SITE_CONFIG.podcast.baselineEpisode;
+  const fallbackLength = baseEp?.lengthBytes || 0;
+
+  const dbEpisodes = await c.env.DB.prepare(
+    `SELECT id, slug, title, summary, audio_url, audio_duration, audio_bytes, published_at, author_label
+     FROM updates WHERE audio_url IS NOT NULL AND audio_url != '' ORDER BY published_at DESC LIMIT 50`
+  ).all<{
+    id: string;
+    slug: string;
+    title: string;
+    summary: string;
+    audio_url: string;
+    audio_duration: string | null;
+    audio_bytes: number | null;
+    published_at: string;
+    author_label: string;
+  }>();
+
+  const items: Array<{
+    guid: string;
+    title: string;
+    description: string;
+    audioUrl: string;
+    lengthBytes: number;
+    duration: string;
+    pubDate: string;
+    link: string;
+  }> = dbEpisodes.results.map((u) => {
+    const dt = new Date(u.published_at.replace(' ', 'T') + 'Z');
+    const pubDate = isNaN(dt.getTime()) ? new Date().toUTCString() : dt.toUTCString();
+    const absAudio = u.audio_url.startsWith('http') ? u.audio_url : `${origin}${u.audio_url}`;
+    return {
+      guid: `${origin}/#update-${u.slug}`,
+      title: u.title,
+      description: u.summary,
+      audioUrl: absAudio,
+      lengthBytes: u.audio_bytes || fallbackLength,
+      duration: u.audio_duration || baseEp?.duration || '01:00',
+      pubDate,
+      link: `${origin}/#season`,
+    };
+  });
+
+  if (baseEp && baseEp.audioUrl && !items.some((it) => it.audioUrl.includes(baseEp.audioUrl!))) {
+    items.push({
+      guid: `${origin}${baseEp.guidPath}`,
+      title: baseEp.title,
+      description: baseEp.description,
+      audioUrl: baseEp.audioUrl.startsWith('http') ? baseEp.audioUrl : `${origin}${baseEp.audioUrl}`,
+      lengthBytes: baseEp.lengthBytes,
+      duration: baseEp.duration,
+      pubDate: baseEp.pubDate,
+      link: `${origin}/#season`,
+    });
+  }
+
+  const itemsXml = items
+    .map(
+      (it) => `    <item>
+      <title>${escapeHtml(it.title)}</title>
+      <description>${escapeHtml(it.description)}</description>
+      <link>${escapeHtml(it.link)}</link>
+      <guid isPermaLink="false">${escapeHtml(it.guid)}</guid>
+      <pubDate>${it.pubDate}</pubDate>
+      <enclosure url="${escapeHtml(it.audioUrl)}" length="${it.lengthBytes}" type="audio/mpeg"/>
+      <itunes:duration>${escapeHtml(it.duration)}</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+    </item>`
+    )
+    .join('\n');
+
+  const ownerEmail = c.env.MAIL_FROM || SITE_CONFIG.podcast.ownerEmail || SITE_CONFIG.mailFrom;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${escapeHtml(SITE_CONFIG.podcast.title)}</title>
+    <link>${escapeHtml(origin)}</link>
+    <atom:link href="${escapeHtml(feedUrl)}" rel="self" type="application/rss+xml"/>
+    <language>en-us</language>
+    <description>${escapeHtml(SITE_CONFIG.podcast.description)}</description>
+    <itunes:author>${escapeHtml(SITE_CONFIG.podcast.author)}</itunes:author>
+    <itunes:summary>${escapeHtml(SITE_CONFIG.podcast.description)}</itunes:summary>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:type>episodic</itunes:type>
+    <itunes:owner>
+      <itunes:name>${escapeHtml(SITE_CONFIG.podcast.ownerName)}</itunes:name>
+      <itunes:email>${escapeHtml(ownerEmail)}</itunes:email>
+    </itunes:owner>
+    <itunes:image href="${escapeHtml(coverUrl)}"/>
+    <itunes:category text="Society &amp; Culture">
+      <itunes:category text="Places &amp; Travel"/>
+    </itunes:category>
+${itemsXml}
+  </channel>
+</rss>`;
+
+  const etag = `"pod-${await sha256Hex(xml).then((h) => h.slice(0, 16))}"`;
+  const headers = new Headers({
+    'Content-Type': 'application/rss+xml; charset=utf-8',
+    'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
+    'X-Content-Type-Options': 'nosniff',
+    ETag: etag,
+    'X-Cache': 'MISS',
+  });
+
+  if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+    return new Response(null, { status: 304, headers });
+  }
+
+  const res = new Response(xml, { status: 200, headers });
+  if (cache) {
+    safeWaitUntil(c, cache.put(cacheKey, res.clone()));
+  }
+  return res;
+});
+
+// Zero-copy streaming HTTP 206 audio range serving with Edge Cache API
+app.on(['GET', 'HEAD'], '/assets/:file{.+\\.mp3$}', async (c) => {
+  return serveRangeAsset(
+    c.req.raw,
+    (req) => c.env.ASSETS.fetch(req),
+    getDefaultCache(),
+    (p) => safeWaitUntil(c, p),
+    (h) => applySecurityHeaders(h, c.env, false)
+  );
+});
+
+// Fallback to Cloudflare Static Assets with full security headers
+app.all('*', async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  const newRes = new Response(res.body, res);
+  applySecurityHeaders(newRes.headers, c.env, false);
+  return newRes;
+});
+
+export { app };
+
+export default {
+  fetch: app.fetch,
+  async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
+    const task = cleanupDatabase(env)
+      .then((stats) => {
+        console.log(JSON.stringify({ event: 'cron_db_cleanup', cron: controller.cron, ...stats }));
+      })
+      .catch((err) => {
+        console.error(
+          JSON.stringify({
+            event: 'cron_db_cleanup_error',
+            cron: controller.cron,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      });
+    ctx.waitUntil(task);
+  },
+} satisfies ExportedHandler<WorkerEnv>;

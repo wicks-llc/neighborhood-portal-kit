@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, oss-packaging]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify generated build matches committed template
+        run: |
+          npm run build
+          git diff --exit-code
+
+      - name: Verify Worker types and TypeScript
+        run: |
+          npx wrangler types -c wrangler.example.jsonc --strict-vars=false --check
+          npm run typecheck
+
+      - name: Run privacy, CSP, and syntax lint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run Worker security and streaming smoke tests
+        run: npm run check:security
+
+      - name: Ensure Chromium is available for accessibility checks
+        run: |
+          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/chromium ] && [ ! -x /usr/bin/chromium-browser ]; then
+            sudo apt-get update
+            sudo apt-get install -y chromium-browser
+          fi
+
+      - name: Run headless axe-core WCAG 2.2 AA check
+        run: npm run check:a11y
+
+      - name: Dry-run production build with sample config
+        run: |
+          rm -rf dist
+          npm run build -- --config site.config.json --out-dir dist
+          cp wrangler.example.jsonc dist/wrangler.jsonc
+          npx wrangler deploy --dry-run -c dist/wrangler.jsonc
+          rm -rf dist

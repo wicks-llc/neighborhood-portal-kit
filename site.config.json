@@ -1,0 +1,2744 @@
+{
+  "schemaVersion": 1,
+  "slug": "oakridge-commons",
+  "name": "Oakridge Commons",
+  "shortName": "Oakridge",
+  "legalName": "Oakridge Commons Homeowners Association, Inc.",
+  "cityState": "Cedarville, OH",
+  "cityStateLong": "Cedarville, Ohio",
+  "county": "Greene County",
+  "stateZip": "Cedarville, OH 45314",
+  "timezone": "America/New_York",
+  "origin": "https://oakridgecommons.example.org",
+  "mailFrom": "hello@oakridgecommons.example.org",
+  "mailFromName": "Oakridge Commons",
+  "vapidSubject": "mailto:hello@oakridgecommons.example.org",
+  "storagePrefix": "oakridge",
+  "cookiePrefix": "oakridge",
+  "robotsNoindex": true,
+  "footer": {
+    "builtBy": "Built for Oakridge Commons as an open-source neighborhood portal (AI-assisted summaries and audio)",
+    "printBy": "Neighbor reference sheet · Official rules live in CivicHOA"
+  },
+  "officialPortal": {
+    "name": "CivicHOA",
+    "shortUrl": "portal.oakridgecommons.example.org",
+    "feedUrl": "https://portal.oakridgecommons.example.org/feed",
+    "accountUrl": "https://portal.oakridgecommons.example.org/account",
+    "formsUrl": "https://portal.oakridgecommons.example.org/forms",
+    "resourcesUrl": "https://portal.oakridgecommons.example.org/resources"
+  },
+  "branding": {
+    "logoLight": "/assets/logo-light.svg",
+    "logoDark": "/assets/logo-dark.svg",
+    "appleTouchIcon": "/assets/apple-touch-icon.png",
+    "favicon": "/assets/favicon.png",
+    "podcastCover": "/assets/podcast-cover.png",
+    "heroPhoto": {
+      "src": "/assets/photos/sample-pavilion.jpg",
+      "alt": "Footbridge and Oakridge Pavilion in winter snow under a clear sky",
+      "caption": "Footbridge to Oakridge Pavilion and Cedar Creek Trail",
+      "season": "Winter 2026"
+    }
+  },
+  "theme": {
+    "themeColor": "#0C3B60",
+    "light": {
+      "bg": "#F3F6FA",
+      "paper": "#FFFFFF",
+      "tint": "#EDF4FB",
+      "tintBorder": "#C4DAF0",
+      "ink": "#0B253C",
+      "body": "#23384A",
+      "muted": "#4A6073",
+      "line": "#D2DFEC",
+      "hair": "#E2E9EC",
+      "navy": "#0C3B60",
+      "navyDark": "#072742",
+      "sun": "#FAA850",
+      "sunInk": "#9A4405",
+      "sky": "#91B7E1",
+      "pine": "#1B6B4A",
+      "pineDark": "#134E36",
+      "accent": "#9A4405",
+      "link": "#0C3B60",
+      "linkHover": "#9A4405",
+      "focusRing": "#0C3B60",
+      "headerBg": "rgba(255, 255, 255, 0.97)",
+      "surfaceHover": "#F7FAFD",
+      "btnBg": "#0C3B60",
+      "btnHover": "#072742",
+      "btnBorder": "#9CB2C7",
+      "tabActiveBg": "#0C3B60",
+      "tabActiveInk": "#FFFFFF",
+      "pulseBg": "#0C3B60",
+      "pulseInk": "#DCE9F5",
+      "bannerBg": "#FFF7EB",
+      "bannerBorder": "#F3CF9E",
+      "bannerInk": "#7A3B08",
+      "okBg": "#ECFDF5",
+      "okBorder": "#A7F3D0",
+      "okInk": "#065F46",
+      "errBg": "#FEF2F2",
+      "errBorder": "#FECACA",
+      "errInk": "#991B1B",
+      "audioTrack": "#C4DAF0",
+      "icoSun": "#FAA850",
+      "icoSky": "#91B7E1",
+      "icoSkySoft": "#DCEBFA",
+      "icoPaper": "#FFFFFF"
+    },
+    "dark": {
+      "bg": "#08131E",
+      "paper": "#0F2031",
+      "tint": "#152B42",
+      "tintBorder": "#254668",
+      "ink": "#F1F6FB",
+      "body": "#D0DFEE",
+      "muted": "#9BB6D0",
+      "line": "#213951",
+      "hair": "#1C3248",
+      "navy": "#1A4E7A",
+      "navyDark": "#226094",
+      "sun": "#FAA850",
+      "sunInk": "#FAA850",
+      "sky": "#91B7E1",
+      "pine": "#1B6B4A",
+      "pineDark": "#134E36",
+      "accent": "#FAA850",
+      "link": "#91B7E1",
+      "linkHover": "#FAA850",
+      "focusRing": "#FAA850",
+      "headerBg": "rgba(11, 25, 39, 0.96)",
+      "surfaceHover": "#162C42",
+      "btnBg": "#1B5482",
+      "btnHover": "#24689E",
+      "btnBorder": "#345678",
+      "tabActiveBg": "#1B5482",
+      "tabActiveInk": "#FFFFFF",
+      "pulseBg": "#06101A",
+      "pulseInk": "#D5E4F3",
+      "bannerBg": "#261C0F",
+      "bannerBorder": "#5E401C",
+      "bannerInk": "#FCD299",
+      "okBg": "#0B2A20",
+      "okBorder": "#1C5A43",
+      "okInk": "#6EE7B7",
+      "errBg": "#2F1519",
+      "errBorder": "#7F1D1D",
+      "errInk": "#FCA5A5",
+      "audioTrack": "#264564",
+      "icoSun": "#FAA850",
+      "icoSky": "#91B7E1",
+      "icoSkySoft": "rgba(145, 183, 225, 0.22)",
+      "icoPaper": "#0F2031"
+    }
+  },
+  "languages": [
+    "en",
+    "es",
+    "zh",
+    "hi"
+  ],
+  "committees": [
+    "Board",
+    "Beautification",
+    "Social",
+    "ARC"
+  ],
+  "location": {
+    "center": [
+      39.7445,
+      -83.8058
+    ],
+    "defaultZoom": 15.8,
+    "minZoom": 13.5,
+    "maxZoom": 20,
+    "pinLabelZoom": 16.75,
+    "cityStripPattern": ",\\s*(?:Cedarville|Greene\\s*County).*$",
+    "streets": [
+      {
+        "canonical": "Oakridge Way",
+        "aliases": [
+          "oakridge",
+          "oakridge way"
+        ],
+        "minNum": 100,
+        "maxNum": 280,
+        "start": [
+          39.744,
+          -83.8028
+        ],
+        "end": [
+          39.7448,
+          -83.8082
+        ],
+        "perpLat": 0.00018,
+        "perpLng": 4e-05
+      },
+      {
+        "canonical": "Timberline Ln",
+        "aliases": [
+          "timberline",
+          "timberline ln",
+          "timberline lane"
+        ],
+        "minNum": 400,
+        "maxNum": 560,
+        "start": [
+          39.7433,
+          -83.8035
+        ],
+        "end": [
+          39.746,
+          -83.8035
+        ],
+        "perpLat": 2e-05,
+        "perpLng": 0.00022
+      },
+      {
+        "canonical": "Cedar Creek Dr",
+        "aliases": [
+          "cedar creek",
+          "cedar creek dr",
+          "cedar creek drive"
+        ],
+        "minNum": 100,
+        "maxNum": 280,
+        "start": [
+          39.746,
+          -83.8035
+        ],
+        "end": [
+          39.746,
+          -83.8075
+        ],
+        "perpLat": 0.00018,
+        "perpLng": 2e-05
+      },
+      {
+        "canonical": "Meadowbrook Ct",
+        "aliases": [
+          "meadowbrook",
+          "meadowbrook ct",
+          "meadowbrook court"
+        ],
+        "minNum": 600,
+        "maxNum": 720,
+        "start": [
+          39.7433,
+          -83.8054
+        ],
+        "end": [
+          39.746,
+          -83.8054
+        ],
+        "perpLat": 2e-05,
+        "perpLng": 0.00022
+      },
+      {
+        "canonical": "Cloverfield Cir",
+        "aliases": [
+          "cloverfield",
+          "cloverfield cir",
+          "cloverfield circle"
+        ],
+        "minNum": 200,
+        "maxNum": 340,
+        "start": [
+          39.7455,
+          -83.8078
+        ],
+        "end": [
+          39.7445,
+          -83.8092
+        ],
+        "perpLat": 0.00016,
+        "perpLng": 0.00014
+      },
+      {
+        "canonical": "Briarwood Ln",
+        "aliases": [
+          "briarwood",
+          "briarwood ln",
+          "briarwood lane"
+        ],
+        "minNum": 100,
+        "maxNum": 260,
+        "start": [
+          39.7433,
+          -83.8035
+        ],
+        "end": [
+          39.7433,
+          -83.8075
+        ],
+        "perpLat": 0.00018,
+        "perpLng": 2e-05
+      }
+    ]
+  },
+  "geo": {
+    "center": [
+      39.7445,
+      -83.8058
+    ],
+    "streets": [
+      {
+        "name": "Oakridge Way",
+        "coords": [
+          [
+            39.744,
+            -83.8028
+          ],
+          [
+            39.7444,
+            -83.8054
+          ],
+          [
+            39.7448,
+            -83.8082
+          ]
+        ]
+      },
+      {
+        "name": "Timberline Lane",
+        "coords": [
+          [
+            39.7433,
+            -83.8035
+          ],
+          [
+            39.7442,
+            -83.8035
+          ],
+          [
+            39.746,
+            -83.8035
+          ]
+        ]
+      },
+      {
+        "name": "Cedar Creek Drive",
+        "coords": [
+          [
+            39.746,
+            -83.8035
+          ],
+          [
+            39.746,
+            -83.8054
+          ],
+          [
+            39.746,
+            -83.8075
+          ]
+        ]
+      },
+      {
+        "name": "Meadowbrook Court",
+        "coords": [
+          [
+            39.7433,
+            -83.8054
+          ],
+          [
+            39.7444,
+            -83.8054
+          ],
+          [
+            39.746,
+            -83.8054
+          ]
+        ]
+      },
+      {
+        "name": "Briarwood Lane",
+        "coords": [
+          [
+            39.7433,
+            -83.8035
+          ],
+          [
+            39.7433,
+            -83.8054
+          ],
+          [
+            39.7433,
+            -83.8075
+          ]
+        ]
+      },
+      {
+        "name": "Cloverfield Circle",
+        "coords": [
+          [
+            39.7455,
+            -83.8078
+          ],
+          [
+            39.7457,
+            -83.8086
+          ],
+          [
+            39.7451,
+            -83.8092
+          ],
+          [
+            39.7445,
+            -83.8089
+          ],
+          [
+            39.7448,
+            -83.8082
+          ]
+        ]
+      }
+    ],
+    "median": [
+      [
+        [
+          39.744,
+          -83.8023
+        ],
+        [
+          39.744,
+          -83.8028
+        ],
+        [
+          39.7441,
+          -83.8034
+        ]
+      ]
+    ],
+    "alleys": [
+      [
+        [
+          39.7437,
+          -83.8035
+        ],
+        [
+          39.7437,
+          -83.8054
+        ],
+        [
+          39.7437,
+          -83.8074
+        ]
+      ],
+      [
+        [
+          39.7451,
+          -83.8035
+        ],
+        [
+          39.7451,
+          -83.8054
+        ],
+        [
+          39.7451,
+          -83.8074
+        ]
+      ],
+      [
+        [
+          39.7433,
+          -83.8044
+        ],
+        [
+          39.7443,
+          -83.8044
+        ],
+        [
+          39.746,
+          -83.8044
+        ]
+      ],
+      [
+        [
+          39.7433,
+          -83.8064
+        ],
+        [
+          39.7446,
+          -83.8064
+        ],
+        [
+          39.746,
+          -83.8064
+        ]
+      ]
+    ],
+    "ponds": [
+      [
+        [
+          39.7441,
+          -83.8068
+        ],
+        [
+          39.7445,
+          -83.8068
+        ],
+        [
+          39.7446,
+          -83.8075
+        ],
+        [
+          39.7441,
+          -83.8076
+        ],
+        [
+          39.7441,
+          -83.8068
+        ]
+      ],
+      [
+        [
+          39.7436,
+          -83.8027
+        ],
+        [
+          39.7439,
+          -83.8027
+        ],
+        [
+          39.7439,
+          -83.8032
+        ],
+        [
+          39.7436,
+          -83.8032
+        ],
+        [
+          39.7436,
+          -83.8027
+        ]
+      ]
+    ],
+    "greenway": [
+      [
+        [
+          39.7418,
+          -83.8098
+        ],
+        [
+          39.7435,
+          -83.8098
+        ],
+        [
+          39.7452,
+          -83.8098
+        ],
+        [
+          39.747,
+          -83.8098
+        ]
+      ]
+    ],
+    "trailSpur": [
+      [
+        [
+          39.7438,
+          -83.8078
+        ],
+        [
+          39.7436,
+          -83.8087
+        ],
+        [
+          39.7435,
+          -83.8098
+        ]
+      ]
+    ],
+    "trailhead": [
+      [
+        [
+          39.7422,
+          -83.8094
+        ],
+        [
+          39.7426,
+          -83.8094
+        ],
+        [
+          39.7426,
+          -83.8098
+        ],
+        [
+          39.7422,
+          -83.8098
+        ],
+        [
+          39.7422,
+          -83.8094
+        ]
+      ]
+    ],
+    "recreation": [
+      [
+        [
+          39.7434,
+          -83.8086
+        ],
+        [
+          39.7438,
+          -83.8086
+        ],
+        [
+          39.7438,
+          -83.8094
+        ],
+        [
+          39.7434,
+          -83.8094
+        ],
+        [
+          39.7434,
+          -83.8086
+        ]
+      ]
+    ],
+    "woods": [
+      [
+        [
+          39.7453,
+          -83.8079
+        ],
+        [
+          39.7459,
+          -83.8079
+        ],
+        [
+          39.7459,
+          -83.8089
+        ],
+        [
+          39.7453,
+          -83.8089
+        ],
+        [
+          39.7453,
+          -83.8079
+        ]
+      ]
+    ]
+  },
+  "telemetry": {
+    "lat": 39.7445,
+    "lon": -83.8058,
+    "timezone": "America/New_York",
+    "countyLabel": "Greene County",
+    "trailLabel": "Trail",
+    "trailNorthDest": "North Town Center",
+    "snowThresholdInches": 2.0,
+    "freezeWatchTempF": 28,
+    "weatherBarAriaLabel": "Live Cedarville weather and trail conditions",
+    "weatherLoadingLabel": "Loading Cedarville weather..."
+  },
+  "notifications": {
+    "quietStartHour": 21,
+    "quietEndHour": 7,
+    "quietHoursLabel": "9 PM to 7 AM",
+    "timezoneLabel": "Eastern time",
+    "presets": {
+      "essentials": {
+        "title": "Just the essentials",
+        "tag": "Quiet",
+        "desc": "Urgent alerts only: rear lane plow timing, paving closures, water or utility issues, annual dues, and quorum reminders.",
+        "cadence": "~4 to 6 times a year"
+      },
+      "balanced": {
+        "title": "Seasonal & alerts",
+        "tag": "Recommended",
+        "desc": "All urgent alerts plus the short seasonal Oakridge summary and printable fridge sheet.",
+        "cadence": "~Once a quarter + urgent"
+      },
+      "everything": {
+        "title": "Everything",
+        "tag": "Full detail",
+        "desc": "Every Board notice, committee note, meadow workday, Pavilion gathering, and seasonal or urgent alert.",
+        "cadence": "As notices post"
+      }
+    }
+  },
+  "podcast": {
+    "enabled": true,
+    "title": "Oakridge Commons",
+    "description": "Short seasonal audio briefings for Oakridge Commons neighbors in Cedarville, Ohio. Neighbor-compiled summaries with AI voice narration; official HOA notices live in CivicHOA.",
+    "author": "Oakridge Commons Neighbors",
+    "ownerName": "Oakridge Commons",
+    "ownerEmail": "hello@oakridgecommons.example.org",
+    "coverImage": "/assets/podcast-cover.png",
+    "baselineEpisode": {
+      "slug": "winter-2026-update",
+      "guidPath": "/episodes/winter-2026-update",
+      "title": "Winter 2026 Update for Oakridge Commons",
+      "description": "A short sample audio briefing covering Jan 1 annual dues ($620 for 2027), Maple Ridge rear lane plowing at 2 inches, West Detention Pond inspection, Pocket Meadow 1 plantings, and scam safety tips.",
+      "audioUrl": "/assets/sample-winter-update.mp3",
+      "lengthBytes": 1015773,
+      "durationSeconds": 72.47,
+      "duration": "01:12",
+      "pubDate": "Wed, 16 Dec 2026 17:00:00 GMT",
+      "introCue": {
+        "start": 0.25,
+        "end": 7.25,
+        "text": {
+          "en": "Intro: AI-read summary from CivicHOA notices. Official notices always come from the Oakridge Board and Cedar Valley Management.",
+          "es": "Intro (audio en inglés): Resumen leído por IA a partir de avisos en CivicHOA. Los avisos oficiales siempre provienen de la Junta y Cedar Valley Management.",
+          "zh": "开场说明（英语朗读）：本音频由 AI 根据 CivicHOA 公告整理朗读，正式公告均以董事会和 Cedar Valley Management 为准。",
+          "hi": "परिचय (अंग्रेज़ी ऑडियो): CivicHOA सूचनाओं से तैयार AI सारांश। आधिकारिक नियम हमेशा Oakridge Board और Cedar Valley Management से आते हैं।"
+        }
+      },
+      "sentenceCues": {
+        "s0": [
+          7.9,
+          8.44
+        ],
+        "s1": [
+          8.89,
+          17.57
+        ],
+        "s2": [
+          17.87,
+          30.91
+        ],
+        "s3": [
+          31.21,
+          38.33
+        ],
+        "s4": [
+          38.88,
+          44.41
+        ],
+        "s5": [
+          44.71,
+          50.09
+        ],
+        "s6": [
+          50.64,
+          56.2
+        ],
+        "s7": [
+          56.5,
+          62.41
+        ],
+        "s8": [
+          62.96,
+          69.75
+        ],
+        "s9": [
+          70.3,
+          72.22
+        ]
+      },
+      "letterParas": [
+        {
+          "id": "p0",
+          "sig": false,
+          "sents": [
+            {
+              "id": "s0",
+              "s": 7.9,
+              "e": 8.44,
+              "w": [
+                {
+                  "t": "Neighbors,",
+                  "s": 7.9,
+                  "e": 8.44
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p1",
+          "sig": false,
+          "sents": [
+            {
+              "id": "s1",
+              "s": 8.89,
+              "e": 17.57,
+              "w": [
+                {
+                  "t": "Annual",
+                  "s": 8.89,
+                  "e": 9.4
+                },
+                {
+                  "t": "HOA",
+                  "s": 9.4,
+                  "e": 9.66
+                },
+                {
+                  "t": "dues",
+                  "s": 9.66,
+                  "e": 9.91
+                },
+                {
+                  "t": "are",
+                  "s": 9.91,
+                  "e": 10.43
+                },
+                {
+                  "t": "due",
+                  "s": 10.43,
+                  "e": 10.68
+                },
+                {
+                  "t": "January",
+                  "s": 10.68,
+                  "e": 11.45,
+                  "f": {
+                    "b": 1
+                  }
+                },
+                {
+                  "t": "1",
+                  "s": 11.45,
+                  "e": 11.71,
+                  "f": {
+                    "b": 1
+                  }
+                },
+                {
+                  "t": "($620",
+                  "s": 11.71,
+                  "e": 12.47,
+                  "f": {
+                    "b": 1
+                  }
+                },
+                {
+                  "t": "for",
+                  "s": 12.47,
+                  "e": 12.73
+                },
+                {
+                  "t": "2027;",
+                  "s": 12.73,
+                  "e": 13.87
+                },
+                {
+                  "t": "check",
+                  "s": 13.87,
+                  "e": 14.13
+                },
+                {
+                  "t": "your",
+                  "s": 14.13,
+                  "e": 14.38
+                },
+                {
+                  "t": "invoice",
+                  "s": 14.38,
+                  "e": 15.15
+                },
+                {
+                  "t": "in",
+                  "s": 15.15,
+                  "e": 15.41
+                },
+                {
+                  "t": "CivicHOA",
+                  "s": 15.41,
+                  "e": 16.17
+                },
+                {
+                  "t": "for",
+                  "s": 16.17,
+                  "e": 16.43
+                },
+                {
+                  "t": "your",
+                  "s": 16.43,
+                  "e": 16.69
+                },
+                {
+                  "t": "balance).",
+                  "s": 16.69,
+                  "e": 17.57
+                }
+              ]
+            },
+            {
+              "id": "s2",
+              "s": 17.87,
+              "e": 30.91,
+              "w": [
+                {
+                  "t": "To",
+                  "s": 17.87,
+                  "e": 18.12
+                },
+                {
+                  "t": "skip",
+                  "s": 18.12,
+                  "e": 18.37
+                },
+                {
+                  "t": "the",
+                  "s": 18.37,
+                  "e": 18.63
+                },
+                {
+                  "t": "online",
+                  "s": 18.63,
+                  "e": 19.38
+                },
+                {
+                  "t": "card",
+                  "s": 19.38,
+                  "e": 19.64
+                },
+                {
+                  "t": "fee,",
+                  "s": 19.64,
+                  "e": 20.0
+                },
+                {
+                  "t": "mail",
+                  "s": 20.0,
+                  "e": 20.25
+                },
+                {
+                  "t": "a",
+                  "s": 20.25,
+                  "e": 20.51
+                },
+                {
+                  "t": "check",
+                  "s": 20.51,
+                  "e": 20.76
+                },
+                {
+                  "t": "or",
+                  "s": 20.76,
+                  "e": 21.01
+                },
+                {
+                  "t": "send",
+                  "s": 21.01,
+                  "e": 21.26
+                },
+                {
+                  "t": "bank",
+                  "s": 21.26,
+                  "e": 21.51
+                },
+                {
+                  "t": "bill",
+                  "s": 21.51,
+                  "e": 21.77
+                },
+                {
+                  "t": "pay",
+                  "s": 21.77,
+                  "e": 22.02
+                },
+                {
+                  "t": "to",
+                  "s": 22.02,
+                  "e": 22.27
+                },
+                {
+                  "t": "Oakridge",
+                  "s": 22.27,
+                  "e": 23.03
+                },
+                {
+                  "t": "Commons",
+                  "s": 23.03,
+                  "e": 23.53
+                },
+                {
+                  "t": "HOA,",
+                  "s": 23.53,
+                  "e": 23.9
+                },
+                {
+                  "t": "P.O.",
+                  "s": 23.9,
+                  "e": 24.26
+                },
+                {
+                  "t": "Box",
+                  "s": 24.26,
+                  "e": 24.52
+                },
+                {
+                  "t": "142,",
+                  "s": 24.52,
+                  "e": 25.39
+                },
+                {
+                  "t": "Cedarville,",
+                  "s": 25.39,
+                  "e": 26.51
+                },
+                {
+                  "t": "OH",
+                  "s": 26.51,
+                  "e": 26.76
+                },
+                {
+                  "t": "45314",
+                  "s": 26.76,
+                  "e": 28.02
+                },
+                {
+                  "t": "with",
+                  "s": 28.02,
+                  "e": 28.27
+                },
+                {
+                  "t": "your",
+                  "s": 28.27,
+                  "e": 28.53
+                },
+                {
+                  "t": "lot",
+                  "s": 28.53,
+                  "e": 28.78
+                },
+                {
+                  "t": "number",
+                  "s": 28.78,
+                  "e": 29.28
+                },
+                {
+                  "t": "in",
+                  "s": 29.28,
+                  "e": 29.54
+                },
+                {
+                  "t": "the",
+                  "s": 29.54,
+                  "e": 29.79
+                },
+                {
+                  "t": "memo",
+                  "s": 29.79,
+                  "e": 30.29
+                },
+                {
+                  "t": "line.",
+                  "s": 30.29,
+                  "e": 30.91
+                }
+              ]
+            },
+            {
+              "id": "s3",
+              "s": 31.21,
+              "e": 38.33,
+              "w": [
+                {
+                  "t": "If",
+                  "s": 31.21,
+                  "e": 31.47
+                },
+                {
+                  "t": "you",
+                  "s": 31.47,
+                  "e": 31.72
+                },
+                {
+                  "t": "need",
+                  "s": 31.72,
+                  "e": 31.98
+                },
+                {
+                  "t": "a",
+                  "s": 31.98,
+                  "e": 32.23
+                },
+                {
+                  "t": "payment",
+                  "s": 32.23,
+                  "e": 32.74
+                },
+                {
+                  "t": "plan,",
+                  "s": 32.74,
+                  "e": 33.11
+                },
+                {
+                  "t": "call",
+                  "s": 33.11,
+                  "e": 33.37
+                },
+                {
+                  "t": "Cedar",
+                  "s": 33.37,
+                  "e": 33.88
+                },
+                {
+                  "t": "Valley",
+                  "s": 33.88,
+                  "e": 34.39
+                },
+                {
+                  "t": "Management",
+                  "s": 34.39,
+                  "e": 35.41
+                },
+                {
+                  "t": "at",
+                  "s": 35.41,
+                  "e": 35.66
+                },
+                {
+                  "t": "937-555-0140",
+                  "s": 35.66,
+                  "e": 38.33,
+                  "f": {
+                    "href": "tel:9375550140",
+                    "punctAfter": "."
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p2",
+          "sig": false,
+          "sents": [
+            {
+              "id": "s4",
+              "s": 38.88,
+              "e": 44.41,
+              "w": [
+                {
+                  "t": "Maple",
+                  "s": 38.88,
+                  "e": 39.28
+                },
+                {
+                  "t": "Ridge",
+                  "s": 39.28,
+                  "e": 39.69
+                },
+                {
+                  "t": "Lawn",
+                  "s": 39.69,
+                  "e": 39.89
+                },
+                {
+                  "t": "&",
+                  "s": 39.89,
+                  "e": 40.09
+                },
+                {
+                  "t": "Snow",
+                  "s": 40.09,
+                  "e": 40.29
+                },
+                {
+                  "t": "handles",
+                  "s": 40.29,
+                  "e": 40.69
+                },
+                {
+                  "t": "rear",
+                  "s": 40.69,
+                  "e": 40.89
+                },
+                {
+                  "t": "lane",
+                  "s": 40.89,
+                  "e": 41.3
+                },
+                {
+                  "t": "snow",
+                  "s": 41.3,
+                  "e": 41.5
+                },
+                {
+                  "t": "clearing",
+                  "s": 41.5,
+                  "e": 41.9
+                },
+                {
+                  "t": "this",
+                  "s": 41.9,
+                  "e": 42.1
+                },
+                {
+                  "t": "winter",
+                  "s": 42.1,
+                  "e": 42.51
+                },
+                {
+                  "t": "whenever",
+                  "s": 42.51,
+                  "e": 43.11
+                },
+                {
+                  "t": "snowfall",
+                  "s": 43.11,
+                  "e": 43.51
+                },
+                {
+                  "t": "hits",
+                  "s": 43.51,
+                  "e": 43.71
+                },
+                {
+                  "t": "2",
+                  "s": 43.71,
+                  "e": 43.92,
+                  "f": {
+                    "b": 1
+                  }
+                },
+                {
+                  "t": "inches.",
+                  "s": 43.92,
+                  "e": 44.41,
+                  "f": {
+                    "b": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "s5",
+              "s": 44.71,
+              "e": 50.09,
+              "w": [
+                {
+                  "t": "Keep",
+                  "s": 44.71,
+                  "e": 44.9
+                },
+                {
+                  "t": "cars",
+                  "s": 44.9,
+                  "e": 45.1
+                },
+                {
+                  "t": "and",
+                  "s": 45.1,
+                  "e": 45.29
+                },
+                {
+                  "t": "trash",
+                  "s": 45.29,
+                  "e": 45.48
+                },
+                {
+                  "t": "bins",
+                  "s": 45.48,
+                  "e": 45.67
+                },
+                {
+                  "t": "off",
+                  "s": 45.67,
+                  "e": 45.87
+                },
+                {
+                  "t": "lane",
+                  "s": 45.87,
+                  "e": 46.25
+                },
+                {
+                  "t": "edges",
+                  "s": 46.25,
+                  "e": 46.64
+                },
+                {
+                  "t": "ahead",
+                  "s": 46.64,
+                  "e": 47.02
+                },
+                {
+                  "t": "of",
+                  "s": 47.02,
+                  "e": 47.22
+                },
+                {
+                  "t": "snow,",
+                  "s": 47.22,
+                  "e": 47.5
+                },
+                {
+                  "t": "and",
+                  "s": 47.5,
+                  "e": 47.69
+                },
+                {
+                  "t": "call",
+                  "s": 47.69,
+                  "e": 47.88
+                },
+                {
+                  "t": "Cedar",
+                  "s": 47.88,
+                  "e": 48.27
+                },
+                {
+                  "t": "Valley",
+                  "s": 48.27,
+                  "e": 48.65
+                },
+                {
+                  "t": "if",
+                  "s": 48.65,
+                  "e": 48.85
+                },
+                {
+                  "t": "a",
+                  "s": 48.85,
+                  "e": 49.04
+                },
+                {
+                  "t": "lane",
+                  "s": 49.04,
+                  "e": 49.42
+                },
+                {
+                  "t": "gets",
+                  "s": 49.42,
+                  "e": 49.62
+                },
+                {
+                  "t": "missed.",
+                  "s": 49.62,
+                  "e": 50.09
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p3",
+          "sig": false,
+          "sents": [
+            {
+              "id": "s6",
+              "s": 50.64,
+              "e": 56.2,
+              "w": [
+                {
+                  "t": "West",
+                  "s": 50.64,
+                  "e": 50.84
+                },
+                {
+                  "t": "Detention",
+                  "s": 50.84,
+                  "e": 51.42
+                },
+                {
+                  "t": "Pond's",
+                  "s": 51.42,
+                  "e": 51.62
+                },
+                {
+                  "t": "aeration",
+                  "s": 51.62,
+                  "e": 52.2
+                },
+                {
+                  "t": "pump",
+                  "s": 52.2,
+                  "e": 52.4
+                },
+                {
+                  "t": "and",
+                  "s": 52.4,
+                  "e": 52.59
+                },
+                {
+                  "t": "outlet",
+                  "s": 52.59,
+                  "e": 52.99
+                },
+                {
+                  "t": "pipe",
+                  "s": 52.99,
+                  "e": 53.38
+                },
+                {
+                  "t": "passed",
+                  "s": 53.38,
+                  "e": 53.77
+                },
+                {
+                  "t": "their",
+                  "s": 53.77,
+                  "e": 53.96
+                },
+                {
+                  "t": "November",
+                  "s": 53.96,
+                  "e": 54.55,
+                  "f": {
+                    "b": 1
+                  }
+                },
+                {
+                  "t": "inspection",
+                  "s": 54.55,
+                  "e": 55.13
+                },
+                {
+                  "t": "with",
+                  "s": 55.13,
+                  "e": 55.33
+                },
+                {
+                  "t": "no",
+                  "s": 55.33,
+                  "e": 55.53
+                },
+                {
+                  "t": "blockage.",
+                  "s": 55.53,
+                  "e": 56.2
+                }
+              ]
+            },
+            {
+              "id": "s7",
+              "s": 56.5,
+              "e": 62.41,
+              "w": [
+                {
+                  "t": "The",
+                  "s": 56.5,
+                  "e": 56.68
+                },
+                {
+                  "t": "Native",
+                  "s": 56.68,
+                  "e": 57.23
+                },
+                {
+                  "t": "Meadow",
+                  "s": 57.23,
+                  "e": 57.59
+                },
+                {
+                  "t": "Committee",
+                  "s": 57.59,
+                  "e": 58.14
+                },
+                {
+                  "t": "has",
+                  "s": 58.14,
+                  "e": 58.32
+                },
+                {
+                  "t": "spring",
+                  "s": 58.32,
+                  "e": 58.5
+                },
+                {
+                  "t": "wildflower",
+                  "s": 58.5,
+                  "e": 59.05
+                },
+                {
+                  "t": "plantings",
+                  "s": 59.05,
+                  "e": 59.41
+                },
+                {
+                  "t": "scheduled",
+                  "s": 59.41,
+                  "e": 59.96
+                },
+                {
+                  "t": "along",
+                  "s": 59.96,
+                  "e": 60.32
+                },
+                {
+                  "t": "Pocket",
+                  "s": 60.32,
+                  "e": 60.69
+                },
+                {
+                  "t": "Meadow",
+                  "s": 60.69,
+                  "e": 61.05
+                },
+                {
+                  "t": "1",
+                  "s": 61.05,
+                  "e": 61.24,
+                  "f": {
+                    "b": 1
+                  }
+                },
+                {
+                  "t": "and",
+                  "s": 61.24,
+                  "e": 61.42
+                },
+                {
+                  "t": "the",
+                  "s": 61.42,
+                  "e": 61.6
+                },
+                {
+                  "t": "pavilion",
+                  "s": 61.6,
+                  "e": 62.15
+                },
+                {
+                  "t": "path.",
+                  "s": 62.15,
+                  "e": 62.41
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p4",
+          "sig": false,
+          "sents": [
+            {
+              "id": "s8",
+              "s": 62.96,
+              "e": 69.75,
+              "w": [
+                {
+                  "t": "Double-check",
+                  "s": 62.96,
+                  "e": 63.64
+                },
+                {
+                  "t": "your",
+                  "s": 63.64,
+                  "e": 63.87
+                },
+                {
+                  "t": "email",
+                  "s": 63.87,
+                  "e": 64.32
+                },
+                {
+                  "t": "in",
+                  "s": 64.32,
+                  "e": 64.55
+                },
+                {
+                  "t": "CivicHOA",
+                  "s": 64.55,
+                  "e": 65.33,
+                  "f": {
+                    "href": "https://portal.oakridgecommons.example.org/account",
+                    "ext": 1,
+                    "punctAfter": ","
+                  }
+                },
+                {
+                  "t": "and",
+                  "s": 65.33,
+                  "e": 65.56
+                },
+                {
+                  "t": "ignore",
+                  "s": 65.56,
+                  "e": 66.24
+                },
+                {
+                  "t": "panicked",
+                  "s": 66.24,
+                  "e": 66.92
+                },
+                {
+                  "t": "past-due",
+                  "s": 66.92,
+                  "e": 67.38
+                },
+                {
+                  "t": "HOA",
+                  "s": 67.38,
+                  "e": 67.6
+                },
+                {
+                  "t": "emails",
+                  "s": 67.6,
+                  "e": 68.06
+                },
+                {
+                  "t": "or",
+                  "s": 68.06,
+                  "e": 68.29
+                },
+                {
+                  "t": "fake",
+                  "s": 68.29,
+                  "e": 68.74
+                },
+                {
+                  "t": "Ohio",
+                  "s": 68.74,
+                  "e": 69.19
+                },
+                {
+                  "t": "toll",
+                  "s": 69.19,
+                  "e": 69.42
+                },
+                {
+                  "t": "texts.",
+                  "s": 69.42,
+                  "e": 69.75
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p5",
+          "sig": false,
+          "sents": [
+            {
+              "id": "s9",
+              "s": 70.3,
+              "e": 72.22,
+              "w": [
+                {
+                  "t": "See",
+                  "s": 70.3,
+                  "e": 70.53
+                },
+                {
+                  "t": "you",
+                  "s": 70.53,
+                  "e": 70.75
+                },
+                {
+                  "t": "out",
+                  "s": 70.75,
+                  "e": 70.98
+                },
+                {
+                  "t": "on",
+                  "s": 70.98,
+                  "e": 71.21
+                },
+                {
+                  "t": "Cedar",
+                  "s": 71.21,
+                  "e": 71.66
+                },
+                {
+                  "t": "Creek",
+                  "s": 71.66,
+                  "e": 71.89
+                },
+                {
+                  "t": "Trail.",
+                  "s": 71.89,
+                  "e": 72.22
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "p6",
+          "sig": true,
+          "sents": [
+            {
+              "id": "s10",
+              "s": null,
+              "e": null,
+              "w": [
+                {
+                  "t": "- Oakridge Commons Neighbors",
+                  "f": {}
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "seasonal": {
+    "slug": "winter-2026-update",
+    "badge": "Winter / Spring Reference",
+    "title": "Winter update for Oakridge",
+    "dateline": "December 16, 2026 · 1-minute read",
+    "greeting": "Neighbors,",
+    "signature": "- Oakridge Commons Neighbors",
+    "addressPlaceholder": "e.g. 118 Oakridge Way",
+    "archiveHeading": "Past 2026 updates",
+    "archiveItems": [
+      {
+        "id": "archiveNov",
+        "html": "<strong>November 2026:</strong> Annual Zoom meeting recap, Maple Ridge snow contact, and late-fall lane resurfacing."
+      },
+      {
+        "id": "archiveAug",
+        "html": "<strong>August 2026:</strong> Pocket Meadow 1 native plantings approved, October workday, and winter directory project."
+      },
+      {
+        "id": "archiveMay",
+        "html": "<strong>May 2026:</strong> Leasing rules Q&amp;A and early-summer gathering at Oakridge Pavilion."
+      }
+    ],
+    "paragraphs": [
+      {
+        "id": "p0",
+        "html": "Neighbors,"
+      },
+      {
+        "id": "p1",
+        "html": "Annual HOA dues are due <strong>January 1</strong> (<strong>$620</strong> for 2027; check your invoice in CivicHOA for your balance). To skip the online card fee, mail a check or send bank bill pay to Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314 with your lot number in the memo line. If you need a payment plan, call Cedar Valley Management at <a href=\"tel:9375550140\">937-555-0140</a>."
+      },
+      {
+        "id": "p2",
+        "html": "Maple Ridge Lawn &amp; Snow handles rear lane snow clearing this winter whenever snowfall hits <strong>2 inches</strong>. Keep cars and trash bins off lane edges ahead of snow, and call Cedar Valley if a lane gets missed."
+      },
+      {
+        "id": "p3",
+        "html": "West Detention Pond's aeration pump and outlet pipe passed their <strong>November</strong> inspection with no blockage. The Native Meadow Committee has spring wildflower plantings scheduled along <strong>Pocket Meadow 1</strong> and the pavilion path."
+      },
+      {
+        "id": "p4",
+        "html": "Double-check your email in <a href=\"https://portal.oakridgecommons.example.org/account\" target=\"_blank\" rel=\"noopener\">CivicHOA</a>, and ignore panicked \"past-due HOA\" emails or fake Ohio toll texts."
+      },
+      {
+        "id": "p5",
+        "html": "See you out on Cedar Creek Trail."
+      },
+      {
+        "id": "p6",
+        "html": "- Oakridge Commons Neighbors"
+      }
+    ],
+    "fridgeDates": [
+      {
+        "id": "dues",
+        "whenHtml": "Fri, Jan 1",
+        "title": "Annual dues due",
+        "desc": "Check or bank bill pay to P.O. Box 142, Cedarville, OH 45314 skips the online card fee ($620 for 2027; check CivicHOA for your invoice).",
+        "icsKey": "dues",
+        "calendarEvent": {
+          "summary": "Oakridge Annual HOA Dues Due",
+          "location": "P.O. Box 142, Cedarville, OH 45314",
+          "description": "Check or bank bill pay with your lot number skips the online card fee ($620 for 2027; verify your invoice in CivicHOA).",
+          "start": "20270101T090000",
+          "end": "20270101T100000"
+        }
+      },
+      {
+        "id": "payplan",
+        "whenHtml": "Tue, Aug 31",
+        "title": "Payment plan payoff deadline",
+        "desc": "Board-approved hardship payment plans must be paid in full by Aug 31. Reach out to Cedar Valley early before late notices go out.",
+        "icsKey": "payplan",
+        "calendarEvent": {
+          "summary": "Oakridge Approved Payment Plan Payoff Deadline",
+          "location": "Cedar Valley Management (937-555-0140)",
+          "description": "Board-approved hardship payment plans must be paid in full by August 31.",
+          "start": "20270831T090000",
+          "end": "20270831T100000"
+        }
+      },
+      {
+        "id": "spring-meeting",
+        "whenHtml": "Spring<br>Date TBA",
+        "title": "Quarterly Board meeting (Zoom)",
+        "desc": "Open to all neighbors. The 2027 date and Zoom link post in CivicHOA; join with your full name or street address.",
+        "tagLabel": "Posts in CivicHOA"
+      },
+      {
+        "id": "workday",
+        "whenHtml": "Spring / Fall<br>Date TBA",
+        "title": "Native Meadow workday",
+        "desc": "Volunteer morning meeting at Oakridge Way & Timberline Ln with gloves and trimmers. Watch CivicHOA for the next date.",
+        "tagLabel": "Posts in CivicHOA"
+      },
+      {
+        "id": "pavilion",
+        "whenHtml": "Summer<br>Date TBA",
+        "title": "Oakridge Pavilion gathering",
+        "desc": "Annual neighborhood evening beside Cedar Creek Trail. RSVP details post in CivicHOA each spring.",
+        "tagLabel": "Posts in CivicHOA"
+      }
+    ],
+    "printTakeaways": [
+      "Rear lanes are plowed by Maple Ridge Lawn & Snow once snowfall reaches 2 inches. Keep cars and bins off lane edges ahead of a storm, and call Cedar Valley (937-555-0140) if yours gets skipped.",
+      "West Detention Pond's aeration pump and outlet pipe passed their November inspection cleanly; Native Meadow Committee plantings are planned for Pocket Meadow 1 this spring.",
+      "Ignore fake Ohio toll texts and panicked \"past-due HOA\" emails. The board won't ever ask for gift cards, wire transfers, or your password."
+    ]
+  },
+  "contacts": {
+    "managementName": "Cedar Valley Management",
+    "managementShortName": "Cedar Valley Mgmt",
+    "managementPhone": "937-555-0140",
+    "managementEmail": "hoa@oakridgecommons.example.org",
+    "whoToCall": [
+      {
+        "org": "Cedar Valley Management",
+        "sub": "Dues, rear lanes, ARC",
+        "label": "937-555-0140",
+        "href": "tel:9375550140"
+      },
+      {
+        "org": "Greenbrier Street Dept",
+        "sub": "Front neighborhood streets",
+        "label": "937-555-0162",
+        "href": "tel:9375550162"
+      },
+      {
+        "org": "Valley Waste & Recycling",
+        "sub": "Trash & curbside pickup",
+        "label": "937-555-0174",
+        "href": "tel:9375550174"
+      },
+      {
+        "org": "Greene Trail Parks",
+        "sub": "Cedar Creek Trail & Pavilion",
+        "label": "937-555-0181",
+        "href": "tel:9375550181"
+      },
+      {
+        "org": "Miami Valley Electric",
+        "sub": "Power & streetlamp outages",
+        "label": "800-555-0195",
+        "href": "tel:8005550195"
+      },
+      {
+        "org": "Official HOA Portal",
+        "sub": "Billing, ARC forms & rules",
+        "label": "CivicHOA ↗",
+        "href": "https://portal.oakridgecommons.example.org/feed",
+        "external": true
+      }
+    ]
+  },
+  "spots": {
+    "alleys": {
+      "num": "1",
+      "color": "#B84A1E",
+      "ico": "ico-plow",
+      "pillLabel": "1. Rear lanes",
+      "coords": [
+        39.7444,
+        -83.8049
+      ],
+      "zoom": 17,
+      "photo": "/assets/photos/sample-alley.jpg",
+      "photoCap": "Rear service lane and garages at sunset",
+      "photoYear": "2024",
+      "tag": "Spot 1 · Private HOA lanes",
+      "name": "Rear service lanes",
+      "owner": "Maple Ridge Lawn & Snow (via Cedar Valley)",
+      "contactText": "Cedar Valley: 937-555-0140",
+      "contactHref": "tel:9375550140",
+      "detailHtml": "Dashed terracotta lanes are <strong>private HOA alleys</strong> maintained by the association. <strong>Lane parking isn't allowed</strong> so plows and trash trucks can pass. Maple Ridge plows lanes once snowfall reaches <strong>2 inches</strong>.",
+      "season": "If your rear lane gets missed after a storm, call Cedar Valley Management (937-555-0140) or send a quick note in CivicHOA.",
+      "liveKind": "alley_snow"
+    },
+    "streets": {
+      "num": "2",
+      "color": "#0C3B60",
+      "ico": "ico-map",
+      "pillLabel": "2. Front streets",
+      "coords": [
+        39.7448,
+        -83.8054
+      ],
+      "zoom": 16,
+      "photo": "/assets/photos/sample-street.jpg",
+      "photoCap": "Evening light along Oakridge front streets",
+      "photoYear": "2025",
+      "tag": "Spot 2 · Public streets",
+      "name": "Front neighborhood streets",
+      "owner": "Village / Township Street Department",
+      "contactText": "Call 937-555-0162",
+      "contactHref": "tel:9375550162",
+      "detailHtml": "Front streets throughout Oakridge Commons are <strong>public streets</strong> plowed by the local street department; homeowners keep front sidewalks and mailboxes clear.",
+      "season": "Report dark streetlamps to Miami Valley Electric (800-555-0195) with the pole number.",
+      "liveKind": "roads_dusk"
+    },
+    "entrance": {
+      "num": "3",
+      "color": "#15803D",
+      "ico": "ico-craftsman",
+      "pillLabel": "3. Oakridge entrance",
+      "coords": [
+        39.744,
+        -83.8027
+      ],
+      "zoom": 17,
+      "photo": "/assets/photos/sample-entrance.jpg",
+      "photoCap": "Morning light at the Oakridge Way entrance",
+      "photoYear": "2025",
+      "tag": "Spot 3 · Neighborhood entrance",
+      "name": "Oakridge Way entrance & signs",
+      "owner": "Maple Ridge Lawn & Beautification Committee",
+      "contactText": "Cedar Valley: 937-555-0140",
+      "contactHref": "tel:9375550140",
+      "detailHtml": "Maintained seasonally by <strong>Maple Ridge Lawn &amp; Snow</strong> alongside Beautification Committee upgrades and volunteer workdays.",
+      "season": "Volunteer workdays meet at Oakridge Way & Timberline Ln with gloves and trimmers. Watch CivicHOA for the spring date.",
+      "liveKind": "soil_planting"
+    },
+    "pond": {
+      "num": "4",
+      "color": "#0369A1",
+      "ico": "ico-pond",
+      "pillLabel": "4. Detention ponds",
+      "coords": [
+        39.7443,
+        -83.8072
+      ],
+      "zoom": 16,
+      "photo": "/assets/photos/sample-pond.jpg",
+      "photoCap": "West Detention Pond fountain at sunset",
+      "photoYear": "2025",
+      "tag": "Spot 4 · Stormwater ponds",
+      "name": "West Detention Pond",
+      "owner": "Clearwater Aquatic Service (via HOA)",
+      "contactText": "Report issues: 937-555-0140",
+      "contactHref": "tel:9375550140",
+      "detailHtml": "Curb drains empty straight into our retention basins. Skipping <strong>high-phosphorus lawn fertilizer</strong> near curbs and shorelines cuts down summer algae. Treatments run April through October once water warms past <strong>60°F</strong>.",
+      "season": "West Detention Pond's aeration pump and outlet pipe passed their November inspection with no blockage.",
+      "liveKind": "pond_rain"
+    },
+    "parks": {
+      "num": "5",
+      "color": "#166534",
+      "ico": "ico-pines",
+      "pillLabel": "5. Pocket Meadows",
+      "coords": [
+        39.7456,
+        -83.8084
+      ],
+      "zoom": 17,
+      "photo": "/assets/photos/sample-greenbelt.jpg",
+      "photoCap": "Shared green space and drainage swale in winter",
+      "photoYear": "2025",
+      "tag": "Spot 5 · Shared green space & stormwater",
+      "name": "Pocket Meadows & drainage swales",
+      "owner": "Beautification Committee & HOA",
+      "contactText": "Cedar Valley: 937-555-0140",
+      "contactHref": "tel:9375550140",
+      "detailHtml": "Shared green space, pocket meadows, and <strong>vegetated stormwater swales</strong> inspected twice a year and cut back each fall. Keep yard waste and chemicals out of curbs and drainage swales.",
+      "season": "Native Meadow Committee has spring wildflower plantings scheduled along Pocket Meadow 1 and the pavilion path.",
+      "liveKind": "parks_soil_air"
+    },
+    "pavilion": {
+      "num": "6",
+      "color": "#14532D",
+      "ico": "ico-pines",
+      "pillLabel": "6. Oakridge Pavilion",
+      "coords": [
+        39.7436,
+        -83.809
+      ],
+      "zoom": 17,
+      "photo": "/assets/photos/sample-pavilion.jpg",
+      "photoCap": "Footbridge and Oakridge Pavilion in winter",
+      "photoYear": "2026",
+      "tag": "Spot 6 · Trailside park",
+      "name": "Oakridge Pavilion & Preserve",
+      "owner": "Greene Trail Parks & Recreation",
+      "contactText": "Call 937-555-0181",
+      "contactHref": "tel:9375550181",
+      "detailHtml": "Wooded trailside park off our western greenway spur, open <strong>sunrise to sunset</strong>.",
+      "season": "Home of our annual early-summer neighborhood gathering. Watch CivicHOA for the 2027 date and RSVP.",
+      "liveKind": "outdoor_hours"
+    },
+    "greenway": {
+      "num": "7",
+      "color": "#047857",
+      "ico": "ico-windmill",
+      "pillLabel": "7. Cedar Creek Trail",
+      "coords": [
+        39.7435,
+        -83.8098
+      ],
+      "zoom": 16,
+      "photo": "/assets/photos/sample-trail.jpg",
+      "photoCap": "Cedar Creek Trail at the Oakridge spur",
+      "photoYear": "2024",
+      "tag": "Spot 7 · Greenway & trail spur",
+      "name": "Cedar Creek Trail",
+      "owner": "Greene Trail Parks & Recreation",
+      "contactText": "Call 937-555-0181",
+      "contactHref": "tel:9375550181",
+      "detailHtml": "Direct trail access via our western footbridge: <strong>~10 minutes by bike north</strong> to North Town Center, or a short walk south to the Creekside trailhead.",
+      "season": "Park crews avoid heavy road salt on the greenway to protect native plantings and pet paws, so watch shaded stretches and footbridges for ice.",
+      "liveKind": "trail_wind"
+    },
+    "home": {
+      "num": null,
+      "color": "#0C3B60",
+      "ico": "ico-craftsman",
+      "pillLabel": "Your home",
+      "coords": [
+        39.7445,
+        -83.8058
+      ],
+      "zoom": 16,
+      "photo": "/assets/photos/sample-porch.jpg",
+      "photoCap": "Evening sunset along Oakridge front porches",
+      "photoYear": "2025",
+      "tag": "Homeowner basics",
+      "name": "Your home (dues, trash, ARC)",
+      "owner": "Cedar Valley Management & Valley Waste",
+      "contactText": "Cedar Valley: 937-555-0140",
+      "contactHref": "tel:9375550140",
+      "detailHtml": "Annual dues are due <strong>Jan 1</strong> (<strong>$620</strong> for 2027; check your invoice in CivicHOA). Mail a check or bank bill pay to Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314 to skip online card fees. Trash runs via Valley Waste (937-555-0174).",
+      "season": "Exterior projects go through Online Forms in CivicHOA (include plot plan with dimensions, product brochure, and contractor quote; up to 30 days for ARC review).",
+      "liveKind": "home_weather"
+    }
+  },
+  "faq": {
+    "title": "Everyday Oakridge answers",
+    "noteHtml": "Plain-English neighbor reference summarized from recorded covenants and CivicHOA notices. Official documents and Cedar Valley Management (<a href=\"tel:9375550140\">937-555-0140</a>) always govern.",
+    "searchPlaceholder": "Search dues, lane snow, fence, solar, West Pond, rentals, hens, scams...",
+    "noMatchHtml": "No direct match. Call Cedar Valley Management at <a href=\"tel:9375550140\">937-555-0140</a> or check <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a>.",
+    "items": [
+      {
+        "id": "dues",
+        "icon": "dues",
+        "defaultOpen": true,
+        "q": "How do I pay dues without the online convenience fee?",
+        "bodyHtml": "<p>Annual dues are due <strong>January 1</strong> (<strong>$620</strong> for 2027; check your invoice in CivicHOA for your balance). Mail a check or send free bill pay from your bank to <strong>Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314</strong> with your lot number in the memo line.</p><p>Online card payments in CivicHOA add a processor fee. Late notices go out after 30 days. If you need a Board-approved hardship payment plan (paid in full by <strong>August 31</strong>), email <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> or call <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a> early.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">Open CivicHOA portal</a>"
+      },
+      {
+        "id": "plow",
+        "icon": "plow",
+        "defaultOpen": true,
+        "q": "My rear lane wasn't plowed. Who do I call?",
+        "bodyHtml": "<p><strong>Maple Ridge Lawn &amp; Snow</strong> plows our private rear lanes once snowfall reaches <strong>2 inches</strong>. <strong>Lane parking isn't allowed</strong> so plows and emergency vehicles can pass. Call Cedar Valley Management (<a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>) if your lane gets skipped.</p><p>For public front streets, call Greenbrier Street Dept at <a href=\"tel:9375550162\"><strong>937-555-0162</strong></a>.</p><a class=\"qa-action\" href=\"tel:9375550140\">Call Cedar Valley Management (937-555-0140)</a>"
+      },
+      {
+        "id": "arc",
+        "icon": "craftsman",
+        "defaultOpen": false,
+        "q": "What do I need for a fence, solar panel, or exterior request?",
+        "bodyHtml": "<p>Submit through <strong>Online Forms in CivicHOA</strong> before booking a contractor (the Board/ARC has up to <strong>30 days</strong> to review). Incomplete forms aren't processed, so attach all three:</p><ol><li>Your <strong>plot plan or survey</strong> with the change and dimensions marked.</li><li>A <strong>product photo or brochure</strong> showing materials and style.</li><li>The <strong>installer's quote</strong>.</li></ol><p>Fences must be <strong>ornamental iron or aluminum</strong> (<strong>max 3 ft front, 4 ft rear</strong>; none in utility easements or drainage swales). Solar panels need ARC pre-approval plus local township permits.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/forms\" target=\"_blank\" rel=\"noopener\">Open Online Forms in CivicHOA</a>"
+      },
+      {
+        "id": "pond",
+        "icon": "pond",
+        "defaultOpen": false,
+        "q": "What's going on with West Detention Pond and drainage?",
+        "bodyHtml": "<p>West Detention Pond's aeration pump and outlet pipe passed their <strong>November</strong> inspection with no blockage. Seasonal swings in water height are normal between rainstorms.</p><p>Curb drains feed straight into our <strong>retention ponds and vegetated drainage swales</strong>. Skipping <strong>high-phosphorus lawn fertilizer</strong> near curbs and keeping yard waste out of swales cuts down summer algae.</p><a class=\"qa-action\" href=\"tel:9375550140\">Report a common-area issue (937-555-0140)</a>"
+      },
+      {
+        "id": "rules",
+        "icon": "rules",
+        "defaultOpen": false,
+        "q": "What are the rules on rentals, trash bins, RVs, and backyard hens?",
+        "bodyHtml": "<p>Oakridge Commons prohibits <strong>short-term rentals under 1 year</strong>; hardship leasing waivers cover military deployment, medical relocation, or job moves over 50 miles away with a 1-year minimum written lease.</p><p>Store <strong>trash bins out of street view or in a garage</strong> (Valley Waste <a href=\"tel:9375550174\"><strong>937-555-0174</strong></a>); keep RVs, boats, trailers, and commercial vehicles garaged; keep pets leashed. Small backyard chicken flocks are permitted within township limits in rear yards screened from the front street (coops need ARC approval).</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/resources\" target=\"_blank\" rel=\"noopener\">Read full rules in CivicHOA</a>"
+      },
+      {
+        "id": "meetings",
+        "icon": "meeting",
+        "defaultOpen": false,
+        "q": "How do Zoom meetings and proxies work?",
+        "bodyHtml": "<p>The Board holds quarterly open Zoom calls plus the Annual Meeting in <strong>November</strong> (30 days advance notice). To be admitted on Zoom, set your display name to your <strong>full name or property address</strong>.</p><p>Annual elections need quorum so the HOA doesn't have to pay to re-mail notices. If you can't join, email your signed proxy to <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> or hand it to an attending neighbor before the meeting starts.</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">Add Jan 1 dues reminder to calendar</button>"
+      },
+      {
+        "id": "scams",
+        "icon": "shield",
+        "defaultOpen": false,
+        "q": "Is this \"past-due HOA\" email or state toll text a scam?",
+        "bodyHtml": "<p><strong>Probably yes.</strong> The board and Cedar Valley Management won't ever ask for <strong>gift cards, wire transfers, or your password</strong> by email or text. Close any panicked payment link and log in directly at <strong>portal.oakridgecommons.example.org</strong> or call <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>.</p>"
+      },
+      {
+        "id": "directory",
+        "icon": "directory",
+        "defaultOpen": false,
+        "q": "Where are the resident directory, minutes, and alerts?",
+        "bodyHtml": "<p>Neighbor contact details stay <strong>behind resident sign-in</strong> so private records never sit on the public web. Signed board minutes and billing stay in CivicHOA under <strong>My Account</strong> and <strong>Resources</strong>.</p><p>Sign in here with your Oakridge email to browse opt-in neighbors on both the <strong>interactive map</strong> and the <strong>searchable list</strong>, or set your desktop and email alert pace.</p><div class=\"qa-actions-row\"><button class=\"qa-action\" type=\"button\" id=\"open-dir-from-faq\">Open resident directory</button><button class=\"qa-action qa-action--secondary\" type=\"button\" data-nav=\"alerts\">Manage neighborhood alerts</button></div>"
+      }
+    ]
+  },
+  "translations": {
+    "es": {
+      "ui": {
+        "letterTitle": "Actualización de invierno para Oakridge",
+        "letterDateline": "16 de diciembre de 2026 · Lectura de 1 minuto",
+        "photoCaption": "Puente peatonal hacia Oakridge Pavilion y Cedar Creek Trail",
+        "photoSeason": "Invierno 2026",
+        "pastUpdates": "Actualizaciones anteriores de 2026",
+        "archiveNov": "<strong>Noviembre 2026:</strong> Resumen de la reunión anual por Zoom, contacto de nieve de Maple Ridge y repavimentación de callejones.",
+        "archiveAug": "<strong>Agosto 2026:</strong> Plantaciones nativas aprobadas para Pocket Meadow 1, jornada de octubre y directorio de invierno.",
+        "archiveMay": "<strong>Mayo 2026:</strong> Preguntas sobre reglas de alquiler y reunión de verano en Oakridge Pavilion.",
+        "dateJan1": "Vie, 1 ene",
+        "dateJan1Title": "Vencimiento de cuota anual",
+        "dateJan1Desc": "Envía cheque o pago bancario a P.O. Box 142, Cedarville, OH 45314 para evitar el cargo con tarjeta ($620 en 2027; revisa CivicHOA).",
+        "dateAug31": "Mar, 31 ago",
+        "dateAug31Title": "Fecha límite del plan de pagos",
+        "dateAug31Desc": "Los planes de pago por dificultad aprobados por la Junta deben liquidarse antes del 31 de agosto.",
+        "dateSpring": "Primavera<br>Por confirmar",
+        "dateSpringTitle": "Reunión trimestral de la Junta (Zoom)",
+        "dateSpringDesc": "Abierta a todos los vecinos. La fecha de 2027 y el enlace de Zoom se publican en CivicHOA.",
+        "dateWorkday": "Primavera / Otoño<br>Por confirmar",
+        "dateWorkdayTitle": "Jornada en Pocket Meadow",
+        "dateWorkdayDesc": "Reunión voluntaria por la mañana en Oakridge Way y Timberline Ln. Revisa CivicHOA para la próxima fecha.",
+        "dateSummer": "Verano<br>Por confirmar",
+        "dateSummerTitle": "Reunión en Oakridge Pavilion",
+        "dateSummerDesc": "Tarde anual de vecinos junto a Cedar Creek Trail. Detalles en CivicHOA cada primavera.",
+        "phoneCol0Sub": "Cuotas, callejones traseros, ARC",
+        "phoneCol1Sub": "Calles frontales del vecindario",
+        "phoneCol2Sub": "Basura y reciclaje",
+        "phoneCol3Sub": "Cedar Creek Trail y pabellón",
+        "phoneCol4Sub": "Cortes de luz y farolas",
+        "phoneCol5Org": "Portal oficial de la HOA",
+        "phoneCol5Sub": "Facturación, formularios ARC y reglas",
+        "pillalleys": "1. Callejones traseros",
+        "pillstreets": "2. Calles frontales",
+        "pillentrance": "3. Entrada Oakridge",
+        "pillpond": "4. Estanques de retención",
+        "pillparks": "5. Praderas y drenajes",
+        "pillpavilion": "6. Oakridge Pavilion",
+        "pillgreenway": "7. Cedar Creek Trail",
+        "pillhome": "Tu hogar",
+        "answersTitle": "Respuestas prácticas de Oakridge",
+        "answersNoteHtml": "Guía vecinal clara basada en los reglamentos y avisos de CivicHOA. Los documentos oficiales y Cedar Valley Management (<a href=\"tel:9375550140\">937-555-0140</a>) siempre prevalecen.",
+        "answersSearchPlaceholder": "Buscar cuotas, nieve, cercas, paneles solares, estanque, alquileres, estafas...",
+        "noMatchHtml": "Sin coincidencias directas. Llama a Cedar Valley Management al <a href=\"tel:9375550140\">937-555-0140</a> o visita <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a>.",
+        "preset1Title": "Solo lo esencial",
+        "preset1Tag": "Silencioso",
+        "preset1Desc": "Solo alertas urgentes: limpieza de nieve, cierres por pavimentación, agua o servicios, cuota anual y quórum.",
+        "preset1Cadence": "~4 a 6 veces al año",
+        "preset2Title": "Temporada y alertas",
+        "preset2Tag": "Recomendado",
+        "preset2Desc": "Todas las alertas urgentes más el resumen breve de temporada y la hoja imprimible para el refrigerador.",
+        "preset2Cadence": "~Cada trimestre + urgentes",
+        "preset3Title": "Todo",
+        "preset3Tag": "Detalle completo",
+        "preset3Desc": "Cada aviso de la Junta, nota de comité, jornada de voluntarios y alerta urgente.",
+        "preset3Cadence": "Al publicarse",
+        "footerLeft": "Creado para Oakridge Commons como portal vecinal de código abierto (resúmenes y audio asistidos por IA)",
+        "footerRightHtml": "Avisos y reglas oficiales: <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">CivicHOA</a> &middot; <a href=\"/podcast.xml\">Podcast RSS</a> &middot; Cedar Valley: <a href=\"tel:9375550140\">937-555-0140</a>"
+      },
+      "letter": [
+        {
+          "p": 0,
+          "segs": [
+            {
+              "id": "s0",
+              "html": "Vecinos,"
+            }
+          ]
+        },
+        {
+          "p": 1,
+          "segs": [
+            {
+              "id": "s1",
+              "html": "Las cuotas anuales de la HOA vencen el <strong>1 de enero</strong> (<strong>$620</strong> para 2027; revisa tu factura en CivicHOA)."
+            },
+            {
+              "id": "s2",
+              "html": "Para evitar el cargo con tarjeta en línea, envía un cheque o pago bancario a Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314 con tu número de lote."
+            },
+            {
+              "id": "s3",
+              "html": "Si necesitas un plan de pagos, llama a Cedar Valley Management al <a href=\"tel:9375550140\">937-555-0140</a>."
+            }
+          ]
+        },
+        {
+          "p": 2,
+          "segs": [
+            {
+              "id": "s4",
+              "html": "Maple Ridge Lawn &amp; Snow limpia la nieve en los callejones traseros cuando alcanza <strong>2 pulgadas</strong>."
+            },
+            {
+              "id": "s5",
+              "html": "Mantén autos y botes de basura fuera de los bordes antes de que nieve, y llama a Cedar Valley si omitieron un callejón."
+            }
+          ]
+        },
+        {
+          "p": 3,
+          "segs": [
+            {
+              "id": "s6",
+              "html": "La bomba de aireación y la tubería de West Detention Pond pasaron su inspección de <strong>noviembre</strong> sin obstrucciones."
+            },
+            {
+              "id": "s7",
+              "html": "El Comité de Pradera Nativa tiene programadas plantaciones de primavera en <strong>Pocket Meadow 1</strong> y el sendero del pabellón."
+            }
+          ]
+        },
+        {
+          "p": 4,
+          "segs": [
+            {
+              "id": "s8",
+              "html": "Verifica tu correo en <a href=\"https://portal.oakridgecommons.example.org/account\" target=\"_blank\" rel=\"noopener\">CivicHOA</a> e ignora correos alarmistas de cuota vencida o textos falsos de peaje."
+            }
+          ]
+        },
+        {
+          "p": 5,
+          "segs": [
+            {
+              "id": "s9",
+              "html": "Nos vemos en Cedar Creek Trail."
+            }
+          ]
+        },
+        {
+          "p": 6,
+          "sig": true,
+          "segs": [
+            {
+              "id": "s10",
+              "html": "- Vecinos de Oakridge Commons"
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "¿Cómo pago las cuotas sin la comisión en línea?",
+          "body": "<p>Las cuotas anuales vencen el <strong>1 de enero</strong> (<strong>$620</strong> para 2027). Envía un cheque o pago bancario a <strong>Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314</strong> con tu número de lote.</p><p>Para planes de pago (liquidados antes del <strong>31 de agosto</strong>), escribe a <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> o llama al <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">Abrir portal CivicHOA</a>"
+        },
+        {
+          "q": "No limpiaron la nieve de mi callejón trasero. ¿A quién llamo?",
+          "body": "<p><strong>Maple Ridge Lawn &amp; Snow</strong> limpia los callejones traseros privados cuando la nieve alcanza <strong>2 pulgadas</strong>. Llama a Cedar Valley Management (<a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>) si omitieron el tuyo.</p><p>Para calles frontales públicas, llama a Greenbrier Street Dept al <a href=\"tel:9375550162\"><strong>937-555-0162</strong></a>.</p><a class=\"qa-action\" href=\"tel:9375550140\">Llamar a Cedar Valley (937-555-0140)</a>"
+        },
+        {
+          "q": "¿Qué necesito para una cerca, paneles solares o solicitud exterior?",
+          "body": "<p>Envía tu solicitud en <strong>Online Forms de CivicHOA</strong> antes de contratar (revisión de hasta <strong>30 días</strong>) y adjunta plano del lote, folleto del producto y presupuesto del instalador.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/forms\" target=\"_blank\" rel=\"noopener\">Abrir Online Forms en CivicHOA</a>"
+        },
+        {
+          "q": "¿Qué pasa con West Detention Pond y el drenaje?",
+          "body": "<p>La bomba y tubería de West Detention Pond pasaron su inspección de <strong>noviembre</strong> sin obstrucciones. Evita fertilizantes altos en fósforo cerca de bordillos y zanjas de drenaje.</p><a class=\"qa-action\" href=\"tel:9375550140\">Reportar área común (937-555-0140)</a>"
+        },
+        {
+          "q": "¿Cuáles son las reglas sobre alquileres, basura, RVs y gallinas?",
+          "body": "<p>No se permiten <strong>alquileres cortos menores a 1 año</strong>. Guarda botes de basura fuera de la vista de la calle (Valley Waste <a href=\"tel:9375550174\"><strong>937-555-0174</strong></a>) y guarda RVs o remolques en el garaje.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/resources\" target=\"_blank\" rel=\"noopener\">Leer reglas completas en CivicHOA</a>"
+        },
+        {
+          "q": "¿Cómo funcionan las reuniones por Zoom y los poderes (proxies)?",
+          "body": "<p>La Junta realiza llamadas trimestrales por Zoom y la Reunión Anual en <strong>noviembre</strong>. Envía poderes firmados a <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a>.</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">Agregar recordatorio de cuota (1 ene)</button>"
+        },
+        {
+          "q": "¿Es estafa este correo de \"cuota vencida\" o texto de peaje?",
+          "body": "<p><strong>Probablemente sí.</strong> La Junta y Cedar Valley Management nunca pedirán <strong>tarjetas de regalo, transferencias ni tu contraseña</strong>. Entra directo a <strong>portal.oakridgecommons.example.org</strong> o llama al <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>.</p>"
+        },
+        {
+          "q": "¿Dónde encuentro el directorio de vecinos, actas y alertas?",
+          "body": "<p>Los contactos de vecinos permanecen <strong>protegidos tras inicio de sesión</strong>. Inicia sesión aquí con tu correo de Oakridge para ver el mapa y la lista de vecinos.</p><div class=\"qa-actions-row\"><button class=\"qa-action\" type=\"button\" data-open-dir>Abrir directorio de vecinos</button><button class=\"qa-action qa-action--secondary\" type=\"button\" data-nav=\"alerts\">Gestionar alertas</button></div>"
+        }
+      ],
+      "spots": {
+        "alleys": {
+          "tag": "Punto 1 · Callejones privados HOA",
+          "name": "Callejones traseros",
+          "detailHtml": "Las líneas punteadas son <strong>callejones privados de la HOA</strong>. No está permitido estacionar en ellos. Maple Ridge limpia al alcanzar <strong>2 pulgadas</strong>.",
+          "season": "Si omitieron tu callejón, llama a Cedar Valley (937-555-0140)."
+        },
+        "streets": {
+          "tag": "Punto 2 · Calles públicas",
+          "name": "Calles frontales",
+          "detailHtml": "Las calles frontales son <strong>vías públicas</strong>; los propietarios mantienen limpias sus aceras.",
+          "season": "Reporta farolas apagadas a Miami Valley Electric (800-555-0195)."
+        },
+        "entrance": {
+          "tag": "Punto 3 · Entrada del vecindario",
+          "name": "Entrada Oakridge Way",
+          "detailHtml": "Mantenida por <strong>Maple Ridge Lawn &amp; Snow</strong> y el Comité de Embellecimiento.",
+          "season": "Las jornadas voluntarias se reúnen en Oakridge Way y Timberline Ln."
+        },
+        "pond": {
+          "tag": "Punto 4 · Estanques pluviales",
+          "name": "West Detention Pond",
+          "detailHtml": "Los desagües van directo a los estanques. Evita <strong>fertilizantes altos en fósforo</strong> cerca de bordillos.",
+          "season": "La bomba pasó su inspección de noviembre sin obstrucción."
+        },
+        "parks": {
+          "tag": "Punto 5 · Áreas verdes",
+          "name": "Pocket Meadows y drenajes",
+          "detailHtml": "Áreas verdes y <strong>canales vegetados</strong> inspeccionados dos veces al año.",
+          "season": "Plantaciones nativas programadas en Pocket Meadow 1 esta primavera."
+        },
+        "pavilion": {
+          "tag": "Punto 6 · Parque del sendero",
+          "name": "Oakridge Pavilion",
+          "detailHtml": "Parque arbolado abierto del <strong>amanecer al atardecer</strong>.",
+          "season": "Sede de nuestra reunión anual de verano."
+        },
+        "greenway": {
+          "tag": "Punto 7 · Sendero",
+          "name": "Cedar Creek Trail",
+          "detailHtml": "Acceso directo por el puente oeste hacia North Town Center.",
+          "season": "Ten cuidado con hielo en zonas sombreadas en invierno."
+        },
+        "home": {
+          "tag": "Básicos del hogar",
+          "name": "Tu hogar (cuotas, basura, ARC)",
+          "detailHtml": "Cuotas vencen el <strong>1 de enero</strong> (<strong>$620</strong>). Basura con Valley Waste (937-555-0174).",
+          "season": "Solicitudes exteriores en Online Forms de CivicHOA."
+        }
+      }
+    },
+    "zh": {
+      "ui": {
+        "letterTitle": "Oakridge 冬季社区简报",
+        "letterDateline": "2026年12月16日 · 阅读约需1分钟",
+        "photoCaption": "通往 Oakridge 凉亭和 Cedar Creek 步道的人行桥",
+        "photoSeason": "2026年冬",
+        "pastUpdates": "2026年往期简报",
+        "archiveNov": "<strong>2026年11月：</strong>年度 Zoom 会议纪要、Maple Ridge 除雪联系方式和后巷修缮。",
+        "archiveAug": "<strong>2026年8月：</strong>批准 Pocket Meadow 1 本土植物种植、10 月志愿日和冬季名录项目。",
+        "archiveMay": "<strong>2026年5月：</strong>租赁规定答疑和 Oakridge 凉亭夏季聚会。",
+        "dateJan1": "1月1日 周五",
+        "dateJan1Title": "年度物业费截止",
+        "dateJan1Desc": "邮寄支票或银行免手续费付款至 P.O. Box 142, Cedarville, OH 45314 可免在线手续费（2027年为 $620；请在 CivicHOA 查看账单）。",
+        "dateAug31": "8月31日 周二",
+        "dateAug31Title": "分期付款结清截止",
+        "dateAug31Desc": "经董事会批准的困难分期计划须于 8 月 31 日前结清。",
+        "dateSpring": "春季<br>日期待定",
+        "dateSpringTitle": "季度董事会会议（Zoom）",
+        "dateSpringDesc": "面向全体邻居开放。2027 年日期和链接将发布在 CivicHOA。",
+        "dateWorkday": "春季 / 秋季<br>日期待定",
+        "dateWorkdayTitle": "社区绿化志愿日",
+        "dateWorkdayDesc": "上午在 Oakridge Way 与 Timberline Ln 路口集合。请关注 CivicHOA。",
+        "dateSummer": "夏季<br>日期待定",
+        "dateSummerTitle": "Oakridge 凉亭社区聚会",
+        "dateSummerDesc": "Cedar Creek 步道旁的年度邻里晚间聚会。详情春季发布于 CivicHOA。",
+        "phoneCol0Sub": "物业费、后巷、ARC 审批",
+        "phoneCol1Sub": "社区前街道路",
+        "phoneCol2Sub": "垃圾清运与回收",
+        "phoneCol3Sub": "Cedar Creek 步道与凉亭",
+        "phoneCol4Sub": "停电与路灯故障",
+        "phoneCol5Org": "官方 HOA 门户",
+        "phoneCol5Sub": "账单、ARC 申请表与规章",
+        "pillalleys": "1. 后巷",
+        "pillstreets": "2. 前街",
+        "pillentrance": "3. 社区入口",
+        "pillpond": "4. 滞洪池",
+        "pillparks": "5. 草甸与排水沟",
+        "pillpavilion": "6. Oakridge 凉亭",
+        "pillgreenway": "7. Cedar Creek 步道",
+        "pillhome": "您的住宅",
+        "answersTitle": "Oakridge 日常问答",
+        "answersNoteHtml": "根据社区公约与 CivicHOA 公告整理的通俗参考指南。正式文件与 Cedar Valley Management（<a href=\"tel:9375550140\">937-555-0140</a>）为准。",
+        "answersSearchPlaceholder": "搜索物业费、除雪、围栏、太阳能、滞洪池、租赁、防诈骗...",
+        "noMatchHtml": "未找到直接匹配内容。请致电 Cedar Valley Management <a href=\"tel:9375550140\">937-555-0140</a> 或查看 <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a>。",
+        "preset1Title": "仅限紧急要事",
+        "preset1Tag": "安静模式",
+        "preset1Desc": "仅发送紧急通知：后巷除雪、铺路封闭、水电问题、年度物业费与法定人数提醒。",
+        "preset1Cadence": "每年约 4–6 次",
+        "preset2Title": "季度简报 + 紧急通知",
+        "preset2Tag": "推荐",
+        "preset2Desc": "包含所有紧急通知，以及每季简短社区总结和可打印冰箱贴。",
+        "preset2Cadence": "每季度约 1 次 + 紧急",
+        "preset3Title": "全部通知",
+        "preset3Tag": "完整详情",
+        "preset3Desc": "每一条董事会公告、委员会动态、志愿日与紧急提醒。",
+        "preset3Cadence": "实时发送",
+        "footerLeft": "Oakridge Commons 开源社区门户（摘要与语音由 AI 辅助生成）",
+        "footerRightHtml": "官方公告：<a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">CivicHOA</a> &middot; <a href=\"/podcast.xml\">播客 RSS</a> &middot; Cedar Valley：<a href=\"tel:9375550140\">937-555-0140</a>"
+      },
+      "letter": [
+        {
+          "p": 0,
+          "segs": [
+            {
+              "id": "s0",
+              "html": "各位邻居："
+            }
+          ]
+        },
+        {
+          "p": 1,
+          "segs": [
+            {
+              "id": "s1",
+              "html": "年度 HOA 物业费将于<strong>1月1日</strong>到期（2027年为 <strong>$620</strong>；请在 CivicHOA 核对账单余额）。"
+            },
+            {
+              "id": "s2",
+              "html": "如需免除在线刷卡手续费，请邮寄支票或银行付款至 Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314，并写明地块号。"
+            },
+            {
+              "id": "s3",
+              "html": "如需分期付款计划，请致电 Cedar Valley Management：<a href=\"tel:9375550140\">937-555-0140</a>。"
+            }
+          ]
+        },
+        {
+          "p": 2,
+          "segs": [
+            {
+              "id": "s4",
+              "html": "今冬降雪达到<strong>2 英寸</strong>时，将由 Maple Ridge Lawn &amp; Snow 负责社区后巷除雪。"
+            },
+            {
+              "id": "s5",
+              "html": "下雪前请将车辆和垃圾桶移离后巷边缘；若后巷被遗漏，请致电 Cedar Valley。"
+            }
+          ]
+        },
+        {
+          "p": 3,
+          "segs": [
+            {
+              "id": "s6",
+              "html": "West Detention Pond 的增氧泵与排水管已通过<strong>11月</strong>检查，运行正常且无堵塞。"
+            },
+            {
+              "id": "s7",
+              "html": "本土草甸委员会已安排春季在 <strong>Pocket Meadow 1</strong> 与凉亭步道沿线种植野花。"
+            }
+          ]
+        },
+        {
+          "p": 4,
+          "segs": [
+            {
+              "id": "s8",
+              "html": "请在 <a href=\"https://portal.oakridgecommons.example.org/account\" target=\"_blank\" rel=\"noopener\">CivicHOA</a> 核对您的电子邮箱，并忽略恐吓性催缴邮件或虚假高速收费短信。"
+            }
+          ]
+        },
+        {
+          "p": 5,
+          "segs": [
+            {
+              "id": "s9",
+              "html": "Cedar Creek 步道上见！"
+            }
+          ]
+        },
+        {
+          "p": 6,
+          "sig": true,
+          "segs": [
+            {
+              "id": "s10",
+              "html": "- Oakridge Commons 邻居们"
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "如何免手续费缴纳年度物业费？",
+          "body": "<p>年度物业费于<strong>1月1日</strong>到期（2027年为 <strong>$620</strong>）。寄支票或使用银行付款至 <strong>Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314</strong> 并注明地块号。</p><p>如需困难分期计划，请致电 <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>。</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">打开 CivicHOA 门户</a>"
+        },
+        {
+          "q": "后巷没有除雪，应该联系谁？",
+          "body": "<p>降雪达到<strong>2 英寸</strong>时，<strong>Maple Ridge Lawn &amp; Snow</strong> 会清扫私有后巷。若被遗漏，请致电 Cedar Valley（<a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>）。</p><a class=\"qa-action\" href=\"tel:9375550140\">致电 Cedar Valley（937-555-0140）</a>"
+        },
+        {
+          "q": "安装围栏、太阳能板或外观改造需要提交什么？",
+          "body": "<p>请在预约施工前通过 <strong>CivicHOA Online Forms</strong> 提交申请（审核最长 <strong>30 天</strong>），并附上地块平面图、产品手册和安装商报价。</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/forms\" target=\"_blank\" rel=\"noopener\">打开 CivicHOA 在线表单</a>"
+        },
+        {
+          "q": "West Detention Pond 与社区排水情况如何？",
+          "body": "<p>West Detention Pond 的泵和排水管已于<strong>11月</strong>检查正常。请勿在路缘附近使用高磷草坪肥，也勿将园艺垃圾倒入排水沟。</p><a class=\"qa-action\" href=\"tel:9375550140\">报告公共区域问题（937-555-0140）</a>"
+        },
+        {
+          "q": "关于房屋出租、垃圾桶、房车和后院养鸡有哪些规定？",
+          "body": "<p>禁止<strong>1年以下短租</strong>。垃圾桶请存放在街道视线之外（Valley Waste <a href=\"tel:9375550174\"><strong>937-555-0174</strong></a>）；房车与拖车须停放车库。</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/resources\" target=\"_blank\" rel=\"noopener\">在 CivicHOA 查看完整规章</a>"
+        },
+        {
+          "q": "Zoom 会议和委托投票（Proxy）如何参与？",
+          "body": "<p>董事会每季度召开开放式 Zoom 会议。无法参会可将委托书发给 <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a>。</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">添加 1月1日 物业费提醒</button>"
+        },
+        {
+          "q": "“物业费逾期”邮件或高速收费短信是诈骗吗？",
+          "body": "<p><strong>极有可能是诈骗。</strong> 董事会和 Cedar Valley 绝不会索要<strong>礼品卡、电汇或密码</strong>。请直接访问 <strong>portal.oakridgecommons.example.org</strong> 或致电 <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>。</p>"
+        },
+        {
+          "q": "在哪里查看居民名录、会议纪要和通知设置？",
+          "body": "<p>邻居联系信息严格<strong>受居民登录保护</strong>。在此使用 Oakridge 邮箱登录即可浏览交互地图和居民名录。</p><div class=\"qa-actions-row\"><button class=\"qa-action\" type=\"button\" data-open-dir>打开居民名录</button><button class=\"qa-action qa-action--secondary\" type=\"button\" data-nav=\"alerts\">管理社区通知</button></div>"
+        }
+      ],
+      "spots": {
+        "alleys": {
+          "tag": "地点 1 · 私有后巷",
+          "name": "后巷",
+          "detailHtml": "橙色虚线为 <strong>HOA 私有后巷</strong>。<strong>2 英寸</strong>降雪时由 Maple Ridge 除雪。",
+          "season": "后巷被遗漏请致电 Cedar Valley（937-555-0140）。"
+        },
+        "streets": {
+          "tag": "地点 2 · 市政前街",
+          "name": "社区前街",
+          "detailHtml": "社区前街属于公共道路；路灯故障请致电 Miami Valley Electric（800-555-0195）。",
+          "season": "业主负责清理门前人行道。"
+        },
+        "entrance": {
+          "tag": "地点 3 · 社区入口",
+          "name": "Oakridge Way 入口",
+          "detailHtml": "由 <strong>Maple Ridge Lawn &amp; Snow</strong> 与美化委员会维护。",
+          "season": "志愿日在 Oakridge Way 与 Timberline Ln 集合。"
+        },
+        "pond": {
+          "tag": "地点 4 · 雨水滞洪池",
+          "name": "West Detention Pond",
+          "detailHtml": "路边排水口直通池塘，减少高磷化肥可降低夏季藻类。",
+          "season": "11月检查确认水泵与排水管畅通。"
+        },
+        "parks": {
+          "tag": "地点 5 · 绿地与排水沟",
+          "name": "口袋草甸与排水沟",
+          "detailHtml": "共享绿地与植被排水沟每年检查两次。",
+          "season": "春季将在 Pocket Meadow 1 种植本土野花。"
+        },
+        "pavilion": {
+          "tag": "地点 6 · 步道公园",
+          "name": "Oakridge 凉亭",
+          "detailHtml": "位于社区西侧步道旁的林间公园，日出至日落开放。",
+          "season": "夏季邻里聚会举办地。"
+        },
+        "greenway": {
+          "tag": "地点 7 · 绿道",
+          "name": "Cedar Creek 步道",
+          "detailHtml": "经西侧人行桥直达 North Town Center。",
+          "season": "冬季请留意阴凉路段结冰。"
+        },
+        "home": {
+          "tag": "业主基础事项",
+          "name": "您的住宅",
+          "detailHtml": "物业费 <strong>1月1日</strong> 到期（<strong>$620</strong>）。垃圾清运 Valley Waste（937-555-0174）。",
+          "season": "外观改造请在 CivicHOA Online Forms 提交。"
+        }
+      }
+    },
+    "hi": {
+      "ui": {
+        "letterTitle": "Oakridge के लिए सर्दियों का अपडेट",
+        "letterDateline": "16 दिसंबर 2026 · 1 मिनट का पाठ",
+        "photoCaption": "Oakridge Pavilion और Cedar Creek Trail को जोड़ने वाला पैदल पुल",
+        "photoSeason": "सर्दियाँ 2026",
+        "pastUpdates": "2026 के पिछले अपडेट",
+        "archiveNov": "<strong>नवंबर 2026:</strong> वार्षिक Zoom बैठक सारांश, Maple Ridge स्नो संपर्क और गली मरम्मत।",
+        "archiveAug": "<strong>अगस्त 2026:</strong> Pocket Meadow 1 में पौधारोपण को मंजूरी, अक्टूबर कार्यदिवस और विंटर डायरेक्टरी।",
+        "archiveMay": "<strong>मई 2026:</strong> किराये के नियमों पर प्रश्नोत्तर और Oakridge Pavilion में मिलन समारोह।",
+        "dateJan1": "शुक्र, 1 जन",
+        "dateJan1Title": "वार्षिक HOA शुल्क देय",
+        "dateJan1Desc": "कार्ड शुल्क से बचने के लिए P.O. Box 142, Cedarville, OH 45314 पर चेक या बैंक बिल पे भेजें (2027 में $620; CivicHOA देखें)।",
+        "dateAug31": "मंगल, 31 अग",
+        "dateAug31Title": "भुगतान योजना की अंतिम तिथि",
+        "dateAug31Desc": "बोर्ड द्वारा स्वीकृत भुगतान योजना 31 अगस्त तक पूरी चुकानी होगी।",
+        "dateSpring": "वसंत<br>तिथि घोषित होगी",
+        "dateSpringTitle": "त्रैमासिक बोर्ड बैठक (Zoom)",
+        "dateSpringDesc": "सभी पड़ोसियों के लिए खुली है। 2027 की तारीख़ और लिंक CivicHOA पर आते हैं।",
+        "dateWorkday": "वसंत / शरद<br>तिथि घोषित होगी",
+        "dateWorkdayTitle": "नेटिव मेडो कार्यदिवस",
+        "dateWorkdayDesc": "Oakridge Way और Timberline Ln पर सुबह स्वयंसेवी मुलाकात। CivicHOA देखें।",
+        "dateSummer": "गर्मियाँ<br>तिथि घोषित होगी",
+        "dateSummerTitle": "Oakridge Pavilion मिलन",
+        "dateSummerDesc": "Cedar Creek Trail के पास वार्षिक पड़ोसी शाम। विवरण वसंत में CivicHOA पर।",
+        "phoneCol0Sub": "शुल्क, पिछली गलियाँ, ARC",
+        "phoneCol1Sub": "सामने की सार्वजनिक सड़कें",
+        "phoneCol2Sub": "कचरा और रीसाइक्लिंग",
+        "phoneCol3Sub": "Cedar Creek Trail और पवेलियन",
+        "phoneCol4Sub": "बिजली और स्ट्रीटलाइट समस्या",
+        "phoneCol5Org": "आधिकारिक HOA पोर्टल",
+        "phoneCol5Sub": "बिलिंग, ARC फॉर्म और नियम",
+        "pillalleys": "1. पिछली गलियाँ",
+        "pillstreets": "2. सामने की सड़कें",
+        "pillentrance": "3. Oakridge प्रवेश",
+        "pillpond": "4. डिटेंशन तालाब",
+        "pillparks": "5. पॉकेट मेडो और नालियाँ",
+        "pillpavilion": "6. Oakridge Pavilion",
+        "pillgreenway": "7. Cedar Creek Trail",
+        "pillhome": "आपका घर",
+        "answersTitle": "Oakridge के रोज़मर्रा के सवाल",
+        "answersNoteHtml": "पंजीकृत नियमों और CivicHOA सूचनाओं से तैयार सरल मार्गदर्शिका। आधिकारिक दस्तावेज़ और Cedar Valley Management (<a href=\"tel:9375550140\">937-555-0140</a>) हमेशा मान्य हैं।",
+        "answersSearchPlaceholder": "शुल्क, बर्फ़, बाड़, सोलर, तालाब, किराया, धोखाधड़ी खोजें...",
+        "noMatchHtml": "कोई सीधा मिलान नहीं मिला। Cedar Valley Management को <a href=\"tel:9375550140\">937-555-0140</a> पर कॉल करें या <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a> देखें।",
+        "preset1Title": "केवल ज़रूरी अलर्ट",
+        "preset1Tag": "शांत",
+        "preset1Desc": "सिर्फ़ ज़रूरी सूचनाएँ: गली में बर्फ़ हटाना, सड़क बंद होना, पानी-बिजली समस्या और वार्षिक शुल्क।",
+        "preset1Cadence": "साल में ~4 से 6 बार",
+        "preset2Title": "मौसमी अपडेट और अलर्ट",
+        "preset2Tag": "सुझाया गया",
+        "preset2Desc": "सभी ज़रूरी अलर्ट, साथ ही छोटा मौसमी सारांश और प्रिंट करने योग्य फ्रिज शीट।",
+        "preset2Cadence": "तिमाही + ज़रूरी",
+        "preset3Title": "सभी अपडेट",
+        "preset3Tag": "पूर्ण विवरण",
+        "preset3Desc": "बोर्ड का हर नोटिस, समिति अपडेट, कार्यदिवस और हर ज़रूरी अलर्ट।",
+        "preset3Cadence": "नोटिस आते ही",
+        "footerLeft": "Oakridge Commons के लिए ओपन-सोर्स पड़ोसी पोर्टल (AI-सहायित सारांश और ऑडियो)",
+        "footerRightHtml": "आधिकारिक सूचनाएँ: <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">CivicHOA</a> &middot; <a href=\"/podcast.xml\">पॉडकास्ट RSS</a> &middot; Cedar Valley: <a href=\"tel:9375550140\">937-555-0140</a>"
+      },
+      "letter": [
+        {
+          "p": 0,
+          "segs": [
+            {
+              "id": "s0",
+              "html": "पड़ोसियों,"
+            }
+          ]
+        },
+        {
+          "p": 1,
+          "segs": [
+            {
+              "id": "s1",
+              "html": "वार्षिक HOA शुल्क <strong>1 जनवरी</strong> को देय है (2027 के लिए <strong>$620</strong>; अपना बिल CivicHOA में देखें)।"
+            },
+            {
+              "id": "s2",
+              "html": "ऑनलाइन कार्ड शुल्क से बचने के लिए Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314 पर मेमो में अपना लॉट नंबर लिखकर चेक या बैंक बिल पे भेजें।"
+            },
+            {
+              "id": "s3",
+              "html": "यदि आपको भुगतान योजना चाहिए, तो Cedar Valley Management को <a href=\"tel:9375550140\">937-555-0140</a> पर कॉल करें।"
+            }
+          ]
+        },
+        {
+          "p": 2,
+          "segs": [
+            {
+              "id": "s4",
+              "html": "इस सर्दी में जब भी बर्फ़बारी <strong>2 इंच</strong> तक पहुँचेगी, Maple Ridge Lawn &amp; Snow पिछली गलियों से बर्फ़ हटाएगा।"
+            },
+            {
+              "id": "s5",
+              "html": "बर्फ़बारी से पहले कारों और कचरे के डिब्बों को गली से हटा लें, और यदि गली छूट जाए तो Cedar Valley को कॉल करें।"
+            }
+          ]
+        },
+        {
+          "p": 3,
+          "segs": [
+            {
+              "id": "s6",
+              "html": "West Detention Pond का एरेशन पंप और आउटलेट पाइप <strong>नवंबर</strong> की जाँच में बिना किसी रुकावट के सही पाए गए।"
+            },
+            {
+              "id": "s7",
+              "html": "नेटिव मेडो कमेटी ने वसंत में <strong>Pocket Meadow 1</strong> और पवेलियन पथ के किनारे जंगली फूलों के पौधारोपण की योजना बनाई है।"
+            }
+          ]
+        },
+        {
+          "p": 4,
+          "segs": [
+            {
+              "id": "s8",
+              "html": "<a href=\"https://portal.oakridgecommons.example.org/account\" target=\"_blank\" rel=\"noopener\">CivicHOA</a> में अपना ईमेल जाँच लें, और घबराहट पैदा करने वाले बकाया HOA ईमेल या नकली टोल टेक्स्ट को अनदेखा करें।"
+            }
+          ]
+        },
+        {
+          "p": 5,
+          "segs": [
+            {
+              "id": "s9",
+              "html": "Cedar Creek Trail पर मिलते हैं।"
+            }
+          ]
+        },
+        {
+          "p": 6,
+          "sig": true,
+          "segs": [
+            {
+              "id": "s10",
+              "html": "- Oakridge Commons पड़ोसी"
+            }
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "ऑनलाइन शुल्क के बिना HOA बकाया कैसे चुकाएँ?",
+          "body": "<p>वार्षिक शुल्क <strong>1 जनवरी</strong> को देय है (2027 में <strong>$620</strong>)। <strong>Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314</strong> पर लॉट नंबर लिखकर चेक या बैंक बिल पे भेजें।</p><p>भुगतान योजना के लिए <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a> पर कॉल करें।</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">CivicHOA पोर्टल खोलें</a>"
+        },
+        {
+          "q": "मेरी पिछली गली से बर्फ़ नहीं हटी। किसे कॉल करूँ?",
+          "body": "<p><strong>Maple Ridge Lawn &amp; Snow</strong> <strong>2 इंच</strong> बर्फ़बारी होने पर निजी गलियाँ साफ़ करता है। यदि गली छूट गई हो, तो Cedar Valley (<a href=\"tel:9375550140\"><strong>937-555-0140</strong></a>) को कॉल करें।</p><a class=\"qa-action\" href=\"tel:9375550140\">Cedar Valley को कॉल करें (937-555-0140)</a>"
+        },
+        {
+          "q": "बाड़, सोलर पैनल या बाहरी बदलाव के लिए क्या चाहिए?",
+          "body": "<p>ठेकेदार बुक करने से पहले <strong>CivicHOA Online Forms</strong> से आवेदन करें (समीक्षा में <strong>30 दिन</strong> तक लगते हैं) और प्लॉट प्लान, उत्पाद ब्रोशर और कोटेशन संलग्न करें।</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/forms\" target=\"_blank\" rel=\"noopener\">CivicHOA Online Forms खोलें</a>"
+        },
+        {
+          "q": "West Detention Pond और जल निकासी की क्या स्थिति है?",
+          "body": "<p>West Detention Pond का पंप और पाइप <strong>नवंबर</strong> की जाँच में ठीक पाए गए। किनारों के पास उच्च-फॉस्फोरस खाद से बचें।</p><a class=\"qa-action\" href=\"tel:9375550140\">समस्या बताएँ (937-555-0140)</a>"
+        },
+        {
+          "q": "किराये, कचरे के डिब्बे, RV और मुर्गियों के नियम क्या हैं?",
+          "body": "<p><strong>1 साल से कम के शॉर्ट-टर्म रेंटल</strong> की अनुमति नहीं है। कचरे के डिब्बे सड़क से छिपाकर रखें (Valley Waste <a href=\"tel:9375550174\"><strong>937-555-0174</strong></a>) और RV गैराज में रखें।</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/resources\" target=\"_blank\" rel=\"noopener\">CivicHOA में पूरे नियम पढ़ें</a>"
+        },
+        {
+          "q": "Zoom बैठकें और प्रॉक्सी कैसे काम करते हैं?",
+          "body": "<p>बोर्ड तिमाही Zoom बैठकें और नवंबर में वार्षिक बैठक करता है। प्रॉक्सी <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> पर भेजें।</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">1 जन शुल्क रिमाइंडर जोड़ें</button>"
+        },
+        {
+          "q": "क्या यह \"past-due HOA\" ईमेल या टोल टेक्स्ट धोखाधड़ी है?",
+          "body": "<p><strong>संभवतः हाँ।</strong> बोर्ड और Cedar Valley कभी भी <strong>गिफ्ट कार्ड, वायर ट्रांसफ़र या पासवर्ड</strong> नहीं माँगते। सीधे <strong>portal.oakridgecommons.example.org</strong> पर जाएँ या <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a> पर कॉल करें।</p>"
+        },
+        {
+          "q": "निवासी निर्देशिका, मिनट्स और अलर्ट कहाँ मिलेंगे?",
+          "body": "<p>पड़ोसियों के संपर्क विवरण <strong>निवासी लॉगिन के पीछे</strong> सुरक्षित हैं। अपने Oakridge ईमेल से साइन इन करें।</p><div class=\"qa-actions-row\"><button class=\"qa-action\" type=\"button\" data-open-dir>निवासी निर्देशिका खोलें</button><button class=\"qa-action qa-action--secondary\" type=\"button\" data-nav=\"alerts\">अलर्ट प्रबंधित करें</button></div>"
+        }
+      ],
+      "spots": {
+        "alleys": {
+          "tag": "स्थान 1 · निजी गलियाँ",
+          "name": "पिछली गलियाँ",
+          "detailHtml": "डैश रेखाएँ <strong>निजी HOA गलियाँ</strong> हैं। <strong>2 इंच</strong> बर्फ़ पर Maple Ridge साफ़ करता है।",
+          "season": "गली छूटने पर Cedar Valley (937-555-0140) को कॉल करें।"
+        },
+        "streets": {
+          "tag": "स्थान 2 · सार्वजनिक सड़कें",
+          "name": "सामने की सड़कें",
+          "detailHtml": "सामने की सड़कें सार्वजनिक हैं; स्ट्रीटलाइट के लिए Miami Valley Electric (800-555-0195) को बताएँ।",
+          "season": "घर मालिक सामने के फुटपाथ साफ़ रखते हैं।"
+        },
+        "entrance": {
+          "tag": "स्थान 3 · प्रवेश द्वार",
+          "name": "Oakridge Way प्रवेश",
+          "detailHtml": "<strong>Maple Ridge Lawn &amp; Snow</strong> व सौंदर्यीकरण समिति द्वारा देखभाल।",
+          "season": "स्वयंसेवी कार्यदिवस Oakridge Way व Timberline Ln पर मिलते हैं।"
+        },
+        "pond": {
+          "tag": "स्थान 4 · स्टॉर्मवॉटर तालाब",
+          "name": "West Detention Pond",
+          "detailHtml": "नाले सीधे तालाबों में जाते हैं। उच्च-फॉस्फोरस खाद से बचें।",
+          "season": "नवंबर की जाँच में पंप व पाइप ठीक पाए गए।"
+        },
+        "parks": {
+          "tag": "स्थान 5 · हरित क्षेत्र",
+          "name": "पॉकेट मेडो और नालियाँ",
+          "detailHtml": "साझा पार्क और वनस्पति नालियाँ वर्ष में दो बार जाँची जाती हैं।",
+          "season": "Pocket Meadow 1 में वसंत पौधारोपण की योजना है।"
+        },
+        "pavilion": {
+          "tag": "स्थान 6 · ट्रेलसाइड पार्क",
+          "name": "Oakridge Pavilion",
+          "detailHtml": "सूर्योदय से सूर्यास्त तक खुला पार्क।",
+          "season": "वार्षिक ग्रीष्मकालीन मिलन का स्थान।"
+        },
+        "greenway": {
+          "tag": "स्थान 7 · ग्रीनवे ट्रेल",
+          "name": "Cedar Creek Trail",
+          "detailHtml": "पैदल पुल से सीधा प्रवेश।",
+          "season": "सर्दियों में छायादार हिस्सों पर बर्फ़ से सावधान रहें।"
+        },
+        "home": {
+          "tag": "गृहस्वामी जानकारी",
+          "name": "आपका घर",
+          "detailHtml": "वार्षिक शुल्क <strong>1 जनवरी</strong> ($620)। कचरा Valley Waste (937-555-0174)।",
+          "season": "बाहरी बदलाव CivicHOA Online Forms से आवेदन करें।"
+        }
+      }
+    }
+  }
+}

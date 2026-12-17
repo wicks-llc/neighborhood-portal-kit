@@ -1,0 +1,38 @@
+{
+  "name": "neighborhood-portal-kit",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Open-source HOA and neighborhood portal, authenticated map/list resident directory, and low-fatigue alert hub on Cloudflare Workers.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "build:pdf": "node scripts/build-pdf.mjs",
+    "setup": "node scripts/setup.mjs",
+    "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
+    "dev": "wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "types": "wrangler types -c wrangler.example.jsonc --strict-vars=false",
+    "typecheck": "tsc --noEmit",
+    "lint": "node scripts/lint.mjs",
+    "test:unit": "node tests/unit.test.mjs",
+    "test:worker": "node --import ./tests/register-ts.mjs --test tests/worker.test.ts",
+    "test:governance": "node --test tests/governance.test.mjs",
+    "test": "npm run test:unit && npm run test:worker && npm run test:governance",
+    "check:security": "node scripts/check-security.mjs",
+    "check:a11y": "node scripts/check-a11y.mjs",
+    "check": "npm run build && npm run typecheck && npm run lint && npm test && npm run check:security && npm run check:a11y",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+  },
+  "dependencies": {
+    "hono": "^4.7.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250410.0",
+    "axe-core": "^4.14.1",
+    "maplibre-gl": "^6.21.0",
+    "typescript": "^5.8.2",
+    "wrangler": "^4.79.0"
+  }
+}
