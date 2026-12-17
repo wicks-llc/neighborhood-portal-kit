@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderQrSvg } from './lib/qr-svg.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -567,37 +568,96 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `        </section>`
     : '';
 
+  const printOriginHost = String(config.origin || 'https://example.org').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const printContacts = [...(config.contacts.whoToCall || [])];
+  if (config.contacts.managementEmail && !printContacts.some((c) => String(c.label).includes(config.contacts.managementEmail))) {
+    printContacts.splice(1, 0, {
+      org: `${config.contacts.managementShortName || config.contacts.managementName} Email`,
+      sub: 'Payment plans & general HOA questions',
+      label: config.contacts.managementEmail,
+    });
+  }
+  const qrSvgHtml = renderQrSvg(config.origin || 'https://example.org', {
+    color: config.theme?.light?.['--navy'] || '#0C3B60',
+    ariaLabel: `QR code for ${printOriginHost}`,
+  });
   const printSheetHtml =
     `  <div class="po-head">\n` +
-    `    <img class="po-logo" src="${escapeHtml(config.branding.logoLight)}" alt="${escapeHtml(config.name)}">\n` +
-    `    <span>${escapeHtml(config.seasonal.badge || 'Seasonal Reference')}</span>\n` +
+    `    <div class="po-brand">\n` +
+    `      <img class="po-logo" src="${escapeHtml(config.branding.logoLight)}" alt="${escapeHtml(config.name)}">\n` +
+    `      <div class="po-brand-meta">\n` +
+    `        <span class="po-brand-city">${escapeHtml(config.cityStateLong || config.cityState)}</span>\n` +
+    `        <span class="po-brand-edition">${escapeHtml(config.seasonal.badge || 'Seasonal Reference')}</span>\n` +
+    `      </div>\n` +
+    `    </div>\n` +
+    `    <div class="po-head-right">\n` +
+    `      <span class="po-sheet-title">Fridge Reference Sheet</span>\n` +
+    `      <span class="po-domain-pill">${escapeHtml(printOriginHost)}</span>\n` +
+    `    </div>\n` +
     `  </div>\n` +
     `  <div class="po-sec">\n` +
     `    <h2>Dates for the fridge</h2>\n` +
-    `    <table class="po-table"><tbody>\n` +
+    `    <div class="po-dates">\n` +
     (config.seasonal.fridgeDates || [])
       .slice(0, 4)
       .map(
         (d) =>
-          `      <tr><td class="po-when">${d.whenHtml.replace(/<br\s*\/?>/gi, ' · ')}</td><td><strong>${escapeHtml(d.title)}</strong> &middot; ${escapeHtml(d.desc)}</td></tr>`
+          `      <div class="po-date-row">\n` +
+          `        <div class="po-when-badge">${d.whenHtml}</div>\n` +
+          `        <div class="po-date-body"><strong>${escapeHtml(d.title)}</strong><p>${escapeHtml(d.desc)}</p></div>\n` +
+          `      </div>`
       )
       .join('\n') +
-    `\n    </tbody></table>\n  </div>\n` +
-    `  <div class="po-sec">\n` +
-    `    <h2>Three things worth knowing</h2>\n` +
-    `    <ul class="po-list">\n` +
-    (config.seasonal.printTakeaways || []).map((t) => `      <li>- ${escapeHtml(t)}</li>`).join('\n') +
-    `\n    </ul>\n  </div>\n` +
+    `\n    </div>\n  </div>\n` +
     `  <div class="po-sec">\n` +
     `    <h2>Who to call</h2>\n` +
     `    <div class="po-phones">\n` +
-    (config.contacts.whoToCall || [])
-      .map((c) => `      <div class="po-phone-row"><span>${escapeHtml(c.org)} (${escapeHtml(c.sub)})</span><strong>${escapeHtml(c.label.replace(/\s*↗$/, ''))}</strong></div>`)
+    printContacts
+      .slice(0, 8)
+      .map((c) => {
+        const cleanVal = String(c.label || '').replace(/\s*↗$/, '');
+        const smCls = cleanVal.length > 18 ? ' po-phone-val--sm' : '';
+        return (
+          `      <div class="po-phone-card">\n` +
+          `        <div class="po-phone-top"><span class="po-phone-org">${escapeHtml(c.org)}</span><span class="po-phone-val${smCls}">${escapeHtml(cleanVal)}</span></div>\n` +
+          `        <span class="po-phone-sub">${escapeHtml(c.sub)}</span>\n` +
+          `      </div>`
+        );
+      })
       .join('\n') +
     `\n    </div>\n  </div>\n` +
+    `  <div class="po-sec">\n` +
+    `    <h2>Good to know this season</h2>\n` +
+    `    <ol class="po-takeaways">\n` +
+    (config.seasonal.printTakeaways || [])
+      .map((t, i) => `      <li><span class="po-num">${i + 1}</span><span>${escapeHtml(t)}</span></li>`)
+      .join('\n') +
+    `\n    </ol>\n  </div>\n` +
+    `  <div class="po-bottom-grid">\n` +
+    `    <div class="po-info-card">\n` +
+    `      <h3>Quick reference &amp; portal</h3>\n` +
+    `      <p class="po-info-item"><strong>Official billing &amp; forms:</strong> Log in directly at ${escapeHtml(config.officialPortal.shortUrl)} (${escapeHtml(config.officialPortal.name)}) for dues statements, ARC forms, and signed board minutes.</p>\n` +
+    `      <p class="po-info-item"><strong>Management office:</strong> ${escapeHtml(config.contacts.managementName)} &middot; ${escapeHtml(config.contacts.managementPhone)}${config.contacts.managementEmail ? ` &middot; ${escapeHtml(config.contacts.managementEmail)}` : ''}.</p>\n` +
+    `      <p class="po-info-item"><strong>Quiet-hours alerts:</strong> Choose essentials, seasonal, or everything at ${escapeHtml(printOriginHost)} (non-urgent alerts pause ${escapeHtml(config.notifications.quietHoursLabel)}).</p>\n` +
+    `    </div>\n` +
+    `    <div class="po-qr-card">\n` +
+    `      ${qrSvgHtml}\n` +
+    `      <div class="po-qr-copy">\n` +
+    `        <span class="po-qr-domain">${escapeHtml(printOriginHost)}</span>\n` +
+    `        <span class="po-qr-sub">Scan for live neighborhood tools</span>\n` +
+    `        <ul class="po-qr-list">\n` +
+    `          <li>Live local weather &amp; trail wind</li>\n` +
+    `          <li>Audio briefing &amp; podcast RSS</li>\n` +
+    `          <li>Map &amp; opt-in neighbor directory</li>\n` +
+    `          <li>Quiet-hours alerts (${(config.languages || ['en']).length} languages)</li>\n` +
+    `        </ul>\n` +
+    `        <span class="po-qr-foot">Free · Private directory behind sign-in</span>\n` +
+    `      </div>\n` +
+    `    </div>\n` +
+    `  </div>\n` +
     `  <div class="po-foot">\n` +
     `    <span>${escapeHtml(config.footer.printBy)}</span>\n` +
-    `    <span>Official notices: ${escapeHtml(config.officialPortal.shortUrl)}</span>\n` +
+    `    <span>Official notices: <strong>${escapeHtml(config.officialPortal.shortUrl)}</strong></span>\n` +
     `  </div>`;
 
   const firstSpot = Object.values(config.spots || {})[0];
