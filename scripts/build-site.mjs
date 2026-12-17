@@ -34,6 +34,81 @@ function interpolate(str, vars) {
   );
 }
 
+function stripHtmlForSchema(html) {
+  return String(html ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&middot;/g, '·')
+    .replace(/&ndash;/g, '-')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+function buildJsonLdScript(config) {
+  const origin = String(config.origin || '').replace(/\/+$/, '');
+  const graph = [
+    {
+      '@type': 'WebSite',
+      '@id': `${origin}/#website`,
+      name: config.name,
+      url: `${origin}/`,
+      description: `Neighbor guide, seasonal updates, public map, and FAQ for ${config.name} in ${config.cityState}.`,
+      inLanguage: config.languages || ['en'],
+    },
+    {
+      '@type': 'Organization',
+      '@id': `${origin}/#organization`,
+      name: config.name,
+      url: `${origin}/`,
+      sameAs: [config.officialPortal?.feedUrl].filter(Boolean),
+      contactPoint: (config.contacts?.whoToCall || [])
+        .filter((c) => typeof c.href === 'string' && c.href.startsWith('tel:'))
+        .map((c) => ({
+          '@type': 'ContactPoint',
+          name: `${c.org} (${c.sub})`,
+          telephone: c.label,
+          contactType: c.sub,
+        })),
+    },
+    {
+      '@type': 'FAQPage',
+      '@id': `${origin}/#faq`,
+      mainEntity: (config.faq?.items || []).map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: stripHtmlForSchema(f.bodyHtml),
+        },
+      })),
+    },
+  ];
+  for (const row of config.seasonal?.fridgeDates || []) {
+    const start = row.calendarEvent?.start;
+    if (!start) continue;
+    const m = /^(\d{4})(\d{2})(\d{2})/.exec(start);
+    if (!m) continue;
+    graph.push({
+      '@type': 'Event',
+      name: row.title,
+      description: row.desc,
+      startDate: `${m[1]}-${m[2]}-${m[3]}`,
+      location: {
+        '@type': 'Place',
+        name: row.calendarEvent?.location || config.cityState,
+      },
+    });
+  }
+  const safeJson = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+  return `<script type="application/ld+json">${safeJson}</script>`;
+}
+
 function renderTemplate(tmpl, map) {
   return tmpl.replace(/\{\{([A-Z0-9_]+)\}\}/g, (_, key) =>
     map[key] !== undefined ? String(map[key]) : ''
@@ -534,6 +609,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     PODCAST_LINK_TAG: config.podcast?.enabled
       ? `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(config.name)} Audio Updates" href="/podcast.xml">`
       : '',
+    JSON_LD_SCRIPT: buildJsonLdScript(config),
     FAVICON: escapeHtml(config.branding.favicon),
     APPLE_TOUCH_ICON: escapeHtml(config.branding.appleTouchIcon),
     BRAND_ARIA_LABEL: escapeHtml(`${config.name}, ${config.cityState}`),

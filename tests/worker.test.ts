@@ -650,3 +650,111 @@ describe('Telemetry edge caching & graceful degradation', () => {
     assert.equal(d3.tempF, 34);
   });
 });
+
+describe('AI agent public surface (llms.txt, Markdown negotiation, Well-Known, read-only MCP)', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('serves llms.txt, Accept: text/markdown, Well-Known manifests, and read-only MCP with zero resident PII and noindex intact', async () => {
+    const { db, raw } = createTestD1();
+    const secretEmail = 'private-neighbor-secret@example.org';
+    const secretPhone = '+13175559876';
+    raw.exec(`
+      INSERT INTO households (id, street_number, street_name, address_line, display_name, show_in_directory, show_on_map, show_email, show_phone)
+      VALUES ('hh_priv', '999', 'Secret Ln', '999 Secret Ln', 'Secret Private Family', 1, 1, 1, 1);
+      INSERT INTO residents (id, household_id, full_name, email, phone, role)
+      VALUES ('res_priv', 'hh_priv', 'Secret Neighbor', '${secretEmail}', '${secretPhone}', 'resident');
+    `);
+
+    globalThis.fetch = (async () => new Response('Upstream error', { status: 503 })) as typeof fetch;
+    const env = makeTestEnv(db, {
+      ASSETS: {
+        fetch: async () => new Response('<!DOCTYPE html><html><body>HTML</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+      } as unknown as Fetcher,
+    });
+
+    // 1. /llms.txt + Content-Signal + noindex
+    const llms = await app.request(`${ORIGIN}/llms.txt`, {}, env);
+    assert.equal(llms.status, 200);
+    assert.match(llms.headers.get('content-type') || '', /text\/markdown/i);
+    assert.equal(llms.headers.get('content-signal'), 'search=no, ai-train=no, ai-input=yes');
+    assert.equal(llms.headers.get('x-robots-tag'), 'noindex, nofollow');
+    assert.ok(Number(llms.headers.get('x-markdown-tokens')) > 10);
+    const llmsText = await llms.text();
+    assert.match(llmsText, /\/mcp/);
+    assert.equal(llmsText.includes(secretEmail), false);
+    assert.equal(llmsText.includes(secretPhone), false);
+
+    // 2. Accept: text/markdown on / returns Markdown, while text/html returns HTML with Link discovery header
+    const mdHome = await app.request(`${ORIGIN}/`, { headers: { Accept: 'text/markdown' } }, env);
+    assert.equal(mdHome.status, 200);
+    assert.match(mdHome.headers.get('content-type') || '', /text\/markdown/i);
+    assert.equal(mdHome.headers.get('vary'), 'Accept');
+    assert.equal(mdHome.headers.get('x-robots-tag'), 'noindex, nofollow');
+    const mdBody = await mdHome.text();
+    assert.match(mdBody, /Frequently asked questions/i);
+    assert.equal(mdBody.includes(secretEmail), false);
+    assert.equal(mdBody.includes('Secret Private Family'), false);
+
+    const htmlHome = await app.request(`${ORIGIN}/`, { headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } }, env);
+    assert.equal(htmlHome.status, 200);
+    assert.match(htmlHome.headers.get('content-type') || '', /text\/html/i);
+    assert.equal(htmlHome.headers.get('vary'), 'Accept');
+    assert.match(htmlHome.headers.get('link') || '', /rel="mcp-server-card"/);
+    assert.match(htmlHome.headers.get('link') || '', /rel="api-catalog"/);
+
+    // 3. Well-known discovery manifests + Agent Skill
+    const cardRes = await app.request(`${ORIGIN}/.well-known/mcp/server-card.json`, {}, env);
+    assert.equal(cardRes.status, 200);
+    const card = (await cardRes.json()) as { transport: { endpoint: string }; authentication: { required: boolean }; privacy: { residentDirectoryExposed: boolean } };
+    assert.equal(card.transport.endpoint, `${ORIGIN}/mcp`);
+    assert.equal(card.authentication.required, false);
+    assert.equal(card.privacy.residentDirectoryExposed, false);
+
+    const catRes = await app.request(`${ORIGIN}/.well-known/api-catalog`, {}, env);
+    assert.equal(catRes.status, 200);
+    assert.match(catRes.headers.get('content-type') || '', /application\/linkset\+json/i);
+
+    const skillIdxRes = await app.request(`${ORIGIN}/.well-known/agent-skills/index.json`, {}, env);
+    assert.equal(skillIdxRes.status, 200);
+    const skillMdRes = await app.request(`${ORIGIN}/agent-skills/neighborhood-assistant/SKILL.md`, {}, env);
+    assert.equal(skillMdRes.status, 200);
+
+    // 4. Stateless read-only MCP server: initialize, tools/list, tools/call, resources/read
+    const mcpPost = (payload: unknown) =>
+      app.request(
+        `${ORIGIN}/mcp`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+        env
+      );
+
+    const initRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+    assert.equal(initRes.status, 200);
+    const initJson = (await initRes.json()) as { result: { protocolVersion: string; serverInfo: { name: string } } };
+    assert.equal(initJson.result.protocolVersion, '2025-06-18');
+
+    const toolsRes = await mcpPost({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+    const toolsJson = (await toolsRes.json()) as { result: { tools: Array<{ name: string; annotations: { readOnlyHint: boolean } }> } };
+    assert.equal(toolsJson.result.tools.length, 6);
+    assert.ok(toolsJson.result.tools.every((t) => t.annotations.readOnlyHint === true));
+
+    const faqCall = await mcpPost({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_faq', arguments: { query: 'dues' } } });
+    assert.equal(faqCall.status, 200);
+    const faqText = await faqCall.text();
+    assert.match(faqText, /residentDirectoryExposed/);
+    assert.equal(faqText.includes(secretEmail), false);
+    assert.equal(faqText.includes(secretPhone), false);
+
+    const resRead = await mcpPost({ jsonrpc: '2.0', id: 4, method: 'resources/read', params: { uri: `neighborhood://${SITE_CONFIG.slug}/contacts` } });
+    assert.equal(resRead.status, 200);
+    const resText = await resRead.text();
+    assert.equal(resText.includes(secretEmail), false);
+  });
+});

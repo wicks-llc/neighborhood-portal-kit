@@ -148,10 +148,10 @@ for (const f of files) {
   }
 }
 
-// 5. Strict CSP HTML check (no inline <script> or on*= event handlers)
+// 5. Strict CSP HTML check (no executable inline <script> or on*= event handlers; non-executable application/ld+json allowed)
 for (const htmlRel of ['templates/index.html', 'public/index.html']) {
   const html = fs.readFileSync(path.join(ROOT, htmlRel), 'utf8');
-  if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
+  if (/<script(?![^>]*\bsrc=)(?![^>]*\btype=["']application\/ld\+json["'])[^>]*>/i.test(html)) {
     fail(`Inline <script> tag found in ${htmlRel} (breaks strict CSP script-src 'self')`);
   }
   if (/\son(?:click|load|submit|change|input|keydown|keyup|error)=/i.test(html)) {

@@ -1,6 +1,23 @@
 import { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
+  CONTENT_SIGNAL_VALUE,
+  acceptsMarkdown,
+  buildAgentLinkHeader,
+  buildAgentSkillsIndex,
+  buildApiCatalog,
+  buildKnowledgeBaseFromConfig,
+  buildMcpServerCard,
+  estimateTokens,
+  handleMcpRequest,
+  normalizeDbUpdates,
+  renderAgentSkillMarkdown,
+  renderFullMarkdown,
+  renderLlmsTxt,
+  type LiveTelemetrySummary,
+  type PublicUpdateSummary,
+} from './agent';
+import {
   formatPhoneDisplay,
   hmacSha256Hex,
   makeInitials,
@@ -311,6 +328,7 @@ function applySecurityHeaders(headers: Headers, env: WorkerEnv, isApi: boolean) 
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  headers.set('Content-Signal', CONTENT_SIGNAL_VALUE);
   if (isApi && !headers.has('Cache-Control')) {
     headers.set('Cache-Control', 'no-store');
   }
@@ -1184,6 +1202,8 @@ function invalidatePublicFeedCaches(c: { req: { url: string }; executionCtx?: { 
     Promise.all([
       cache.delete(new Request(`${origin}/api/updates`, { method: 'GET' })),
       cache.delete(new Request(`${origin}/podcast.xml`, { method: 'GET' })),
+      cache.delete(new Request(`${origin}/llms-full.txt`, { method: 'GET' })),
+      cache.delete(new Request(`${origin}/?format=markdown`, { method: 'GET' })),
     ])
   );
 }
@@ -2096,6 +2116,188 @@ ${itemsXml}
   return res;
 });
 
+// ---------------------------------------------------------------------------
+// AI AGENT FIRST-CLASS PUBLIC SURFACE (llms.txt, Markdown negotiation,
+// Well-Known discovery, Agent Skills, and stateless read-only MCP server)
+// Strictly public data only: never reads cookies, sessions, or resident PII.
+// ---------------------------------------------------------------------------
+const PUBLIC_KB = buildKnowledgeBaseFromConfig(SITE_CONFIG);
+const AGENT_LINK_HEADER = buildAgentLinkHeader(PUBLIC_KB.podcastEnabled);
+
+async function fetchPublicUpdatesForAgent(env: WorkerEnv): Promise<PublicUpdateSummary[]> {
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT id, slug, title, category, author_label, is_official, ai_assisted,
+              audio_url, audio_duration, summary, body_paragraphs_json, published_at
+       FROM updates ORDER BY published_at DESC LIMIT 20`
+    ).all<UpdateRecord>();
+    return normalizeDbUpdates(rows.results);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchLiveTelemetryForAgent(
+  reqUrl: string,
+  scheduleBackground: (p: Promise<unknown>) => void
+): Promise<LiveTelemetrySummary | null> {
+  try {
+    const res = await handleTelemetryRequest(reqUrl, getDefaultCache(), scheduleBackground);
+    if (!res.ok) return null;
+    return (await res.json()) as LiveTelemetrySummary;
+  } catch {
+    return null;
+  }
+}
+
+async function serveFullMarkdownResponse(
+  c: {
+    env: WorkerEnv;
+    req: { url: string; method: string; header: (name: string) => string | undefined };
+    executionCtx?: { waitUntil?: (p: Promise<unknown>) => void };
+  },
+  cachePath: string
+): Promise<Response> {
+  const cache = getDefaultCache();
+  const reqOrigin = new URL(c.req.url).origin;
+  const cacheKey = new Request(`${reqOrigin}${cachePath}`, { method: 'GET' });
+  const ifNoneMatch = c.req.header('if-none-match');
+
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const etag = hit.headers.get('etag');
+      if (ifNoneMatch && etag && ifNoneMatch.trim() === etag) {
+        return new Response(null, { status: 304, headers: new Headers(hit.headers) });
+      }
+      const headers = new Headers(hit.headers);
+      headers.set('X-Cache', 'HIT');
+      return new Response(c.req.method === 'HEAD' ? null : hit.body, { status: hit.status, headers });
+    }
+  }
+
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const [updates, telemetry] = await Promise.all([
+    fetchPublicUpdatesForAgent(c.env),
+    fetchLiveTelemetryForAgent(c.req.url, (p) => safeWaitUntil(c, p)),
+  ]);
+  const md = renderFullMarkdown(PUBLIC_KB, origin, updates, telemetry);
+  const etag = `"md-${await sha256Hex(md).then((h) => h.slice(0, 16))}"`;
+  const headers = new Headers({
+    'Content-Type': 'text/markdown; charset=utf-8',
+    'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+    Vary: 'Accept',
+    'x-markdown-tokens': String(estimateTokens(md)),
+    Link: AGENT_LINK_HEADER,
+    ETag: etag,
+    'X-Cache': 'MISS',
+  });
+  applySecurityHeaders(headers, c.env, false);
+
+  if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+    return new Response(null, { status: 304, headers });
+  }
+  const fullRes = new Response(md, { status: 200, headers });
+  if (cache) {
+    safeWaitUntil(c, cache.put(cacheKey, fullRes.clone()));
+  }
+  return c.req.method === 'HEAD' ? new Response(null, { status: 200, headers }) : fullRes;
+}
+
+app.on(['GET', 'HEAD'], '/llms.txt', async (c) => {
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const body = renderLlmsTxt(PUBLIC_KB, origin);
+  const headers = new Headers({
+    'Content-Type': 'text/markdown; charset=utf-8',
+    'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
+    'x-markdown-tokens': String(estimateTokens(body)),
+    Link: AGENT_LINK_HEADER,
+  });
+  applySecurityHeaders(headers, c.env, false);
+  return new Response(c.req.method === 'HEAD' ? null : body, { status: 200, headers });
+});
+
+app.on(['GET', 'HEAD'], '/llms-full.txt', (c) => serveFullMarkdownResponse(c, '/llms-full.txt'));
+
+app.on(['GET', 'HEAD', 'OPTIONS'], '/.well-known/mcp/server-card.json', (c) => {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=300, s-maxage=3600',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  });
+  applySecurityHeaders(headers, c.env, false);
+  if (c.req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const body = JSON.stringify(buildMcpServerCard(PUBLIC_KB, origin), null, 2);
+  return new Response(c.req.method === 'HEAD' ? null : body, { status: 200, headers });
+});
+
+app.on(['GET', 'HEAD', 'OPTIONS'], '/.well-known/api-catalog', (c) => {
+  const headers = new Headers({
+    'Content-Type': 'application/linkset+json; charset=utf-8',
+    'Cache-Control': 'public, max-age=300, s-maxage=3600',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  });
+  applySecurityHeaders(headers, c.env, false);
+  if (c.req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const body = JSON.stringify(buildApiCatalog(PUBLIC_KB, origin), null, 2);
+  return new Response(c.req.method === 'HEAD' ? null : body, { status: 200, headers });
+});
+
+app.on(['GET', 'HEAD', 'OPTIONS'], '/.well-known/agent-skills/index.json', async (c) => {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=300, s-maxage=3600',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  });
+  applySecurityHeaders(headers, c.env, false);
+  if (c.req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const body = JSON.stringify(await buildAgentSkillsIndex(PUBLIC_KB, origin), null, 2);
+  return new Response(c.req.method === 'HEAD' ? null : body, { status: 200, headers });
+});
+
+app.on(['GET', 'HEAD', 'OPTIONS'], '/agent-skills/neighborhood-assistant/SKILL.md', (c) => {
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  const body = renderAgentSkillMarkdown(PUBLIC_KB, origin);
+  const headers = new Headers({
+    'Content-Type': 'text/markdown; charset=utf-8',
+    'Cache-Control': 'public, max-age=300, s-maxage=3600',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    'x-markdown-tokens': String(estimateTokens(body)),
+  });
+  applySecurityHeaders(headers, c.env, false);
+  if (c.req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  return new Response(c.req.method === 'HEAD' ? null : body, { status: 200, headers });
+});
+
+app.all('/mcp', async (c) => {
+  if (c.req.method === 'POST') {
+    const ipHash = await getClientIpHash(c);
+    const ok = await checkRateLimit(c.env, `mcp_ip:${ipHash}`, 60, 15);
+    if (!ok) {
+      return c.json(
+        { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Rate limit exceeded. Wait a few minutes and try again.' } },
+        429,
+        { 'Access-Control-Allow-Origin': '*', 'Content-Signal': CONTENT_SIGNAL_VALUE, 'X-Robots-Tag': 'noindex, nofollow' }
+      );
+    }
+  }
+  const origin = getTrustedOrigin(c.env, c.req.url);
+  return handleMcpRequest({
+    req: c.req.raw,
+    kb: PUBLIC_KB,
+    origin,
+    getDbUpdates: () => fetchPublicUpdatesForAgent(c.env),
+    getTelemetry: () => fetchLiveTelemetryForAgent(c.req.url, (p) => safeWaitUntil(c, p)),
+  });
+});
+
 // Zero-copy streaming HTTP 206 audio range serving with Edge Cache API
 app.on(['GET', 'HEAD'], '/assets/:file{.+\\.mp3$}', async (c) => {
   return serveRangeAsset(
@@ -2105,6 +2307,31 @@ app.on(['GET', 'HEAD'], '/assets/:file{.+\\.mp3$}', async (c) => {
     (p) => safeWaitUntil(c, p),
     (h) => applySecurityHeaders(h, c.env, false)
   );
+});
+
+// Markdown content negotiation on / and /index.html + Link discovery headers on HTML
+app.on(['GET', 'HEAD'], '/', async (c) => {
+  if (acceptsMarkdown(c.req.header('accept'))) {
+    return serveFullMarkdownResponse(c, '/?format=markdown');
+  }
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  const newRes = new Response(c.req.method === 'HEAD' ? null : res.body, res);
+  applySecurityHeaders(newRes.headers, c.env, false);
+  newRes.headers.set('Vary', 'Accept');
+  newRes.headers.set('Link', AGENT_LINK_HEADER);
+  return newRes;
+});
+
+app.on(['GET', 'HEAD'], '/index.html', async (c) => {
+  if (acceptsMarkdown(c.req.header('accept'))) {
+    return serveFullMarkdownResponse(c, '/?format=markdown');
+  }
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  const newRes = new Response(c.req.method === 'HEAD' ? null : res.body, res);
+  applySecurityHeaders(newRes.headers, c.env, false);
+  newRes.headers.set('Vary', 'Accept');
+  newRes.headers.set('Link', AGENT_LINK_HEADER);
+  return newRes;
 });
 
 // Fallback to Cloudflare Static Assets with full security headers

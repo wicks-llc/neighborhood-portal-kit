@@ -2689,6 +2689,101 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   try { savedLang = localStorage.getItem(STORAGE_PREFIX + "_lang") || "en"; } catch (_) {}
   applyLang(savedLang, false);
 
+  // -------------------------------------------------------------------------
+  // WEBMCP (W3C READ-ONLY PUBLIC TOOLS FOR IN-BROWSER AI AGENTS)
+  // Strictly public read-only helpers only: never exposes resident directory,
+  // authentication, privacy controls, or admin mutations to browser agents.
+  // -------------------------------------------------------------------------
+  if (typeof document !== "undefined" && document.modelContext && typeof document.modelContext.registerTool === "function") {
+    try {
+      document.modelContext.registerTool({
+        name: "search_neighborhood_faq",
+        description: "Search public neighborhood Q&A answers (dues, snow plowing, trash, ARC, ponds, trails) and highlight matching items on the page.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "Keyword or question to filter answers (omit to list all public FAQs)." }
+          }
+        },
+        execute: async (args) => {
+          const q = (args && typeof args.query === "string" ? args.query : "").trim();
+          showTab("answers", false, false);
+          const input = document.getElementById("q-search");
+          if (input) {
+            input.value = q;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          const matches = Array.from(document.querySelectorAll("#qa-list .qa-item"))
+            .filter((el) => !el.hidden)
+            .map((el) => ({
+              question: (el.querySelector("summary") ? el.querySelector("summary").textContent : "").trim(),
+              answer: (el.querySelector(".qa-body") ? el.querySelector(".qa-body").textContent : "").trim()
+            }));
+          return JSON.stringify({ query: q || null, matchCount: matches.length, items: matches });
+        }
+      });
+
+      document.modelContext.registerTool({
+        name: "get_live_conditions",
+        description: "Get live hyperlocal weather, trail wind direction, sunset/bike-lights time, soil temperature, air quality, and active NWS alerts.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => {
+          const data = await fetch("/api/telemetry").then((r) => r.json()).catch(() => ({ ok: false }));
+          return JSON.stringify(data);
+        }
+      });
+
+      document.modelContext.registerTool({
+        name: "select_map_spot",
+        description: "Focus a public neighborhood map spot (e.g. alleys, ponds, parks) and return who maintains it plus seasonal notes. Never accesses resident home pins.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            spot_id: { type: "string", description: "Public map spot ID or keyword (omit to list available public spot IDs)." }
+          }
+        },
+        execute: async (args) => {
+          const raw = (args && typeof args.spot_id === "string" ? args.spot_id : "").trim().toLowerCase();
+          const pills = Array.from(document.querySelectorAll("#public-pills [data-spot]"));
+          const ids = pills.map((p) => p.dataset.spot);
+          if (!raw) return JSON.stringify({ availableSpotIds: ids });
+          const match = ids.find((id) => id.toLowerCase() === raw || id.toLowerCase().includes(raw));
+          if (!match) return JSON.stringify({ found: false, availableSpotIds: ids });
+          showTab("map", false, false);
+          setMapMode("public");
+          selectSpot(match, true);
+          return JSON.stringify({
+            found: true,
+            spotId: match,
+            name: (document.getElementById("p-name")?.textContent || "").trim(),
+            tag: (document.getElementById("p-tag")?.textContent || "").trim(),
+            owner: (document.getElementById("p-owner")?.textContent || "").trim(),
+            contact: (document.getElementById("p-contact")?.textContent || "").trim(),
+            detail: (document.getElementById("p-detail")?.textContent || "").trim(),
+            season: (document.getElementById("p-season")?.textContent || "").trim()
+          });
+        }
+      });
+
+      document.modelContext.registerTool({
+        name: "get_upcoming_dates_and_contacts",
+        description: "Get upcoming public neighborhood fridge dates and verified who-to-call phone numbers.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => {
+          const dates = Array.from(document.querySelectorAll(".date-table tbody tr")).map((tr) => ({
+            when: (tr.querySelector("th")?.textContent || "").trim(),
+            detail: (tr.querySelector("td")?.textContent || "").replace(/\s+/g, " ").trim()
+          }));
+          const contacts = Array.from(document.querySelectorAll(".phone-list .phone-row")).map((row) => ({
+            label: (row.querySelector(".phone-label")?.textContent || "").replace(/\s+/g, " ").trim(),
+            value: (row.querySelector(".phone-num")?.textContent || "").trim()
+          }));
+          return JSON.stringify({ dates, contacts });
+        }
+      });
+    } catch (_) {}
+  }
+
   // Boot
   Promise.all([
     api("/api/notifications/config").then((cfg) => { notifConfig = cfg; syncAlertsUi(); }).catch(() => {}),

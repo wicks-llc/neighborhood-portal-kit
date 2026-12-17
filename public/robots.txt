@@ -1,2 +1,37 @@
-User-agent: *
+# Public neighborhood guide, FAQ, map spots, dates, and read-only MCP/Markdown endpoints
+# are open for live user-triggered AI assistants (ai-input=yes).
+# Search indexing (search=no) and model training (ai-train=no) are opted out;
+# HTML responses also send X-Robots-Tag: noindex, nofollow.
+# Resident directory, auth, notifications, and admin routes are strictly private.
+
+User-agent: GPTBot
 Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Applebot-Extended
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: Meta-ExternalAgent
+Disallow: /
+
+User-agent: Diffbot
+Disallow: /
+
+User-agent: *
+Content-Signal: search=no, ai-train=no, ai-input=yes
+Allow: /
+Disallow: /api/directory
+Disallow: /api/admin/
+Disallow: /api/auth/
+Disallow: /api/notifications/
