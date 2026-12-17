@@ -12,11 +12,9 @@
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/season-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/season-light.png">
-  <img alt="Neighborhood Portal Kit seasonal briefing with live local weather, synced audio player, podcast RSS, and printable fridge dates" src="docs/screenshots/season-light.png" width="100%">
-</picture>
+<img alt="Interactive walkthrough showing read-along highlighted audio, dark mode toggle, live Spanish translation, and the neighborhood map" src="docs/screenshots/tour-hero.gif" width="100%">
+
+<sub>Read-along audio highlighting, instant dark mode, live 4-language switching, and the neighborhood map running on Cloudflare Workers.</sub>
 
 </div>
 
@@ -44,7 +42,9 @@ Three tool-neutral skills ship in `skills/` so volunteer boards can hand off ong
 
 ## Interactive map and private directory
 
-![Neighborhood map in dark mode showing real alley overlays, pond and trail pins, and maintenance details](docs/screenshots/map-dark.png)
+![Interactive map walkthrough showing maintenance spots, Esri satellite imagery, and the authenticated neighbor directory](docs/screenshots/tour-map.gif)
+
+<sub>Public maintenance spots, Esri satellite aerials, and the signed-in opt-in neighbor directory with per-household privacy controls.</sub>
 
 The Map tab lazy-loads MapLibre GL only when opened, keeping the homepage instant on mobile data. Neighbors can switch between street and Esri satellite views, tap numbered maintenance spots (private alleys, ponds, pocket parks, trailheads) to see who to call, and sign in with a passwordless email code to browse the opt-in resident directory on the same map.
 
@@ -54,11 +54,11 @@ The geocoder in [src/geocode.ts](src/geocode.ts) and [scripts/lib/geocode.mjs](s
 
 <table>
   <tr>
-    <td width="68%" valign="top">
+    <td width="67%" valign="top">
       <img alt="Alert cadence presets, 1-tap Home Screen install guide, Apple Podcasts RSS, and low-fatigue promise" src="docs/screenshots/alerts-light.png" width="100%">
     </td>
-    <td width="32%" valign="top">
-      <img alt="Mobile dark mode view showing weather strip, audio briefing player, and seasonal update on iPhone" src="docs/screenshots/mobile-dark.png" width="100%">
+    <td width="33%" valign="top">
+      <img alt="Animated mobile walkthrough showing instant FAQ search, alerts, and the 3-step Home Screen install guide" src="docs/screenshots/tour-mobile.gif" width="100%">
     </td>
   </tr>
 </table>
