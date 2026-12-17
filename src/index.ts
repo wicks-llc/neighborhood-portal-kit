@@ -325,6 +325,28 @@ app.onError((err, c) => {
   return c.json({ error: 'Internal server error.' }, 500);
 });
 
+// Canonical hostname redirect (keeps cookies, push subscriptions, and PWA origin unified on PUBLIC_ORIGIN)
+app.use('*', async (c, next) => {
+  const reqUrl = new URL(c.req.url);
+  const host = reqUrl.hostname.toLowerCase();
+  if (host !== 'localhost' && host !== '127.0.0.1' && !host.endsWith('.workers.dev')) {
+    const canonical = new URL((c.env.PUBLIC_ORIGIN || SITE_CONFIG.origin).replace(/\/+$/, ''));
+    if (host !== canonical.hostname.toLowerCase()) {
+      const target = new URL(reqUrl.pathname + reqUrl.search, canonical.origin);
+      const status = c.req.method === 'GET' || c.req.method === 'HEAD' ? 301 : 308;
+      return new Response(null, {
+        status,
+        headers: {
+          Location: target.toString(),
+          'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+  }
+  await next();
+});
+
 // Security headers, CSRF origin check, and session loading for /api/*
 app.use('/api/*', async (c, next) => {
   const method = c.req.method.toUpperCase();
