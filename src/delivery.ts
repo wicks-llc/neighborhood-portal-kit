@@ -192,6 +192,8 @@ export function buildLoginEmail(
     '',
     `Your 6-digit sign-in code for ${siteName} is: ${code}`,
     '',
+    `This code signs you in to ${hostLabel}, our neighbor-run guide and private resident directory (separate from ${config.officialPortal?.name || 'official HOA'} billing).`,
+    '',
     'Or confirm sign-in on this device:',
     magicLink,
     '',
@@ -207,7 +209,7 @@ export function buildLoginEmail(
 <body style="margin:0;padding:24px;background:${bg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${ink};">
   <div style="max-width:540px;margin:0 auto;background:${paper};border:1px solid ${line};border-radius:10px;padding:28px;">
     <h1 style="margin:0 0 12px;font-size:20px;color:${primary};">Sign in to ${escapeHtml(siteName)}</h1>
-    <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:${body};">Enter this 6-digit code in your browser, or use the button below. Both expire in 15 minutes.</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:${body};">Enter this 6-digit code in your browser, or use the button below. Both expire in 15 minutes. This signs you in to our neighbor-run site at ${escapeHtml(hostLabel)} (separate from ${escapeHtml(config.officialPortal?.name || 'official HOA')} billing).</p>
     <div style="background:${tint};border:1px solid ${tintBorder};border-radius:8px;padding:16px;text-align:center;margin:0 0 20px;">
       <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:30px;font-weight:700;letter-spacing:0.16em;color:${primary};">${escapeHtml(code)}</span>
     </div>

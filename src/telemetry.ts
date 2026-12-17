@@ -101,13 +101,13 @@ function alleyAndPondSummary(
   if (lowF <= opts.freezeF) {
     return {
       level: 'watch',
-      short: `Freeze tonight (${Math.round(lowF)}°F) · Clear lanes`,
+      short: `Freeze tonight (${Math.round(lowF)}°F) · No lane snow forecast`,
       detail: `Overnight low near ${Math.round(lowF)}°F with little snow expected (${snow48.toFixed(1)}"). Disconnect outdoor hoses and watch footbridges for slick spots.`,
     };
   }
   return {
     level: 'calm',
-    short: 'Clear lanes · No weather alerts',
+    short: 'No lane snow forecast · No weather alerts',
     detail: `Next 48 hours: ${snow48.toFixed(1)}" snow, ${rain48.toFixed(2)}" rain, low near ${Math.round(lowF)}°F. No active ${opts.county} weather alerts.`,
   };
 }

@@ -638,7 +638,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     `      <h3>Quick reference &amp; portal</h3>\n` +
     `      <p class="po-info-item"><strong>Official billing &amp; forms:</strong> Log in directly at ${escapeHtml(config.officialPortal.shortUrl)} (${escapeHtml(config.officialPortal.name)}) for dues statements, ARC forms, and signed board minutes.</p>\n` +
     `      <p class="po-info-item"><strong>Management office:</strong> ${escapeHtml(config.contacts.managementName)} &middot; ${escapeHtml(config.contacts.managementPhone)}${config.contacts.managementEmail ? ` &middot; ${escapeHtml(config.contacts.managementEmail)}` : ''}.</p>\n` +
-    `      <p class="po-info-item"><strong>Quiet-hours alerts:</strong> Choose essentials, seasonal, or everything at ${escapeHtml(printOriginHost)} (non-urgent alerts pause ${escapeHtml(config.notifications.quietHoursLabel)}).</p>\n` +
+    `      <p class="po-info-item"><strong>Low-noise alerts:</strong> Choose essentials, seasonal, or everything at ${escapeHtml(printOriginHost)} (non-urgent notifications pause overnight, ${escapeHtml(config.notifications.quietHoursLabel)}).</p>\n` +
     `    </div>\n` +
     `    <div class="po-qr-card">\n` +
     `      ${qrSvgHtml}\n` +
@@ -649,7 +649,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     `          <li>Live local weather &amp; trail wind</li>\n` +
     `          <li>Audio briefing &amp; podcast RSS</li>\n` +
     `          <li>Map &amp; opt-in neighbor directory</li>\n` +
-    `          <li>Quiet-hours alerts (${(config.languages || ['en']).length} languages)</li>\n` +
+    `          <li>Low-noise alerts (${(config.languages || ['en']).length} languages)</li>\n` +
     `        </ul>\n` +
     `        <span class="po-qr-foot">Free · Private directory behind sign-in</span>\n` +
     `      </div>\n` +

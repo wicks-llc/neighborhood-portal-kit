@@ -1415,8 +1415,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("prof-show-phone").checked = Boolean(h.showPhone);
       document.getElementById("prof-privacy-lock-note").hidden = !h.privacyLocked;
       document.getElementById("prof-consent-note").textContent = h.privacyConsentedAt
-        ? "Privacy consent recorded (" + h.privacyConsentedAt.slice(0, 10) + "). Only signed-in neighbors ever see directory entries."
-        : "Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries.";
+        ? "Privacy consent recorded (" + h.privacyConsentedAt.slice(0, 10) + "). Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account."
+        : "Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.";
       viewProfile.hidden = false;
     } else if (mode === "request") {
       document.getElementById("auth-modal-title").textContent = "Request resident access";
@@ -2566,7 +2566,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     document.getElementById("pulse-dot").className = "pulse-dot " + (t.watch.level || "calm");
     document.getElementById("pulse-wx").textContent = t.tempF + "°F (" + t.sky + ") · " + t.watch.short;
     setSplitMono(document.getElementById("pulse-wind"), trailPrefix, windParts[0], windParts[1]);
-    document.getElementById("pulse-lights").textContent = "Lights: " + t.bikeLights;
+    document.getElementById("pulse-lights").textContent = "Bike lights: " + t.bikeLights;
     setSplitMono(document.getElementById("pulse-soil"), "Soil: ", soilParts[0], soilParts[1]);
     renderLiveForSpot(currentSpot);
   });
@@ -2749,8 +2749,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         },
         execute: async (args) => {
           const raw = (args && typeof args.spot_id === "string" ? args.spot_id : "").trim().toLowerCase();
-          const pills = Array.from(document.querySelectorAll("#public-pills [data-spot]"));
-          const ids = pills.map((p) => p.dataset.spot);
+          const pills = Array.from(document.querySelectorAll("#public-pills [data-pick]"));
+          const ids = pills.map((p) => p.dataset.pick);
           if (!raw) return JSON.stringify({ availableSpotIds: ids });
           const match = ids.find((id) => id.toLowerCase() === raw || id.toLowerCase().includes(raw));
           if (!match) return JSON.stringify({ found: false, availableSpotIds: ids });
@@ -2780,8 +2780,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             detail: (tr.querySelector("td")?.textContent || "").replace(/\s+/g, " ").trim()
           }));
           const contacts = Array.from(document.querySelectorAll(".phone-list .phone-row")).map((row) => ({
-            label: (row.querySelector(".phone-label")?.textContent || "").replace(/\s+/g, " ").trim(),
-            value: (row.querySelector(".phone-num")?.textContent || "").trim()
+            label: (row.querySelector(".phone-org")?.textContent || "").replace(/\s+/g, " ").trim(),
+            value: (row.querySelector("a")?.textContent || "").trim()
           }));
           return JSON.stringify({ dates, contacts });
         }

@@ -995,7 +995,7 @@ export const SITE_CONFIG: SiteConfig = {
     "presets": {
       "essentials": {
         "title": "Just the essentials",
-        "tag": "Quiet",
+        "tag": "Minimal",
         "desc": "Urgent alerts only: rear lane plow timing, paving closures, water or utility issues, annual dues, and quorum reminders.",
         "cadence": "~4 to 6 times a year"
       },
@@ -2359,7 +2359,7 @@ export const SITE_CONFIG: SiteConfig = {
         "icon": "dues",
         "defaultOpen": true,
         "q": "How do I pay dues without the online convenience fee?",
-        "bodyHtml": "<p>Annual dues are due <strong>January 1</strong> (<strong>$620</strong> for 2027; check your invoice in CivicHOA for your balance). Mail a check or send free bill pay from your bank to <strong>Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314</strong> with your lot number in the memo line.</p><p>Online card payments in CivicHOA add a processor fee. Late notices go out after 30 days. If you need a Board-approved hardship payment plan (paid in full by <strong>August 31</strong>), email <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> or call <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a> early.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">Open CivicHOA portal</a>"
+        "bodyHtml": "<p>Annual dues are due <strong>January 1</strong> (<strong>$620</strong> for 2027; check your invoice in CivicHOA for your balance). Mail a check or send bill pay from your bank to <strong>Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314</strong> with your lot number in the memo line.</p><p>Online card payments in CivicHOA add a processor fee. Late notices go out after 30 days. If you need a Board-approved hardship payment plan (paid in full by <strong>August 31</strong>), email <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> or call <a href=\"tel:9375550140\"><strong>937-555-0140</strong></a> early.</p><a class=\"qa-action\" href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">Open CivicHOA portal</a>"
       },
       {
         "id": "plow",
@@ -2394,7 +2394,7 @@ export const SITE_CONFIG: SiteConfig = {
         "icon": "meeting",
         "defaultOpen": false,
         "q": "How do Zoom meetings and proxies work?",
-        "bodyHtml": "<p>The Board holds quarterly open Zoom calls plus the Annual Meeting in <strong>November</strong> (30 days advance notice). To be admitted on Zoom, set your display name to your <strong>full name or property address</strong>.</p><p>Annual elections need quorum so the HOA doesn't have to pay to re-mail notices. If you can't join, email your signed proxy to <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> or hand it to an attending neighbor before the meeting starts.</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">Add Jan 1 dues reminder to calendar</button>"
+        "bodyHtml": "<p>The Board holds quarterly open Zoom calls plus the Annual Meeting in <strong>November</strong> (30 days advance notice). To be admitted on Zoom, set your display name to your <strong>full name or property address</strong>.</p><p>Annual elections need quorum so the HOA doesn't have to pay to re-mail notices. If you can't join, email your signed proxy to <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> or hand it to an attending neighbor before the meeting starts.</p><a class=\"qa-action\" href=\"mailto:hoa@oakridgecommons.example.org?subject=Oakridge%20Commons%20Meeting%20Proxy\">Email proxy to Cedar Valley</a>"
       },
       {
         "id": "scams",
@@ -2408,7 +2408,7 @@ export const SITE_CONFIG: SiteConfig = {
         "icon": "directory",
         "defaultOpen": false,
         "q": "Where are the resident directory, minutes, and alerts?",
-        "bodyHtml": "<p>Neighbor contact details stay <strong>behind resident sign-in</strong> so private records never sit on the public web. Signed board minutes and billing stay in CivicHOA under <strong>My Account</strong> and <strong>Resources</strong>.</p><p>Sign in here with your Oakridge email to browse opt-in neighbors on both the <strong>interactive map</strong> and the <strong>searchable list</strong>, or set your desktop and email alert pace.</p><div class=\"qa-actions-row\"><button class=\"qa-action\" type=\"button\" id=\"open-dir-from-faq\">Open resident directory</button><button class=\"qa-action qa-action--secondary\" type=\"button\" data-nav=\"alerts\">Manage neighborhood alerts</button></div>"
+        "bodyHtml": "<p>Neighbor contact details stay <strong>behind resident sign-in</strong> so private records never sit on the public web. Signed board minutes and billing stay in CivicHOA under <strong>My Account</strong> and <strong>Resources</strong>.</p><p>Sign in here with the email on file for your home to browse opt-in neighbors on both the <strong>interactive map</strong> and the <strong>searchable list</strong>, or set your desktop and email alert pace.</p><div class=\"qa-actions-row\"><button class=\"qa-action\" type=\"button\" id=\"open-dir-from-faq\">Open resident directory</button><button class=\"qa-action qa-action--secondary\" type=\"button\" data-nav=\"alerts\">Manage neighborhood alerts</button></div>"
       }
     ]
   },
@@ -2458,7 +2458,7 @@ export const SITE_CONFIG: SiteConfig = {
         "answersSearchPlaceholder": "Buscar cuotas, nieve, cercas, paneles solares, estanque, alquileres, estafas...",
         "noMatchHtml": "Sin coincidencias directas. Llama a Cedar Valley Management al <a href=\"tel:9375550140\">937-555-0140</a> o visita <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a>.",
         "preset1Title": "Solo lo esencial",
-        "preset1Tag": "Silencioso",
+        "preset1Tag": "Mínimo",
         "preset1Desc": "Solo alertas urgentes: limpieza de nieve, cierres por pavimentación, agua o servicios, cuota anual y quórum.",
         "preset1Cadence": "~4 a 6 veces al año",
         "preset2Title": "Temporada y alertas",
@@ -2577,7 +2577,7 @@ export const SITE_CONFIG: SiteConfig = {
         },
         {
           "q": "¿Cómo funcionan las reuniones por Zoom y los poderes (proxies)?",
-          "body": "<p>La Junta realiza llamadas trimestrales por Zoom y la Reunión Anual en <strong>noviembre</strong>. Envía poderes firmados a <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a>.</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">Agregar recordatorio de cuota (1 ene)</button>"
+          "body": "<p>La Junta realiza llamadas trimestrales por Zoom y la Reunión Anual en <strong>noviembre</strong>. Envía poderes firmados a <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a>.</p><a class=\"qa-action\" href=\"mailto:hoa@oakridgecommons.example.org?subject=Oakridge%20Commons%20Meeting%20Proxy\">Enviar poder a Cedar Valley</a>"
         },
         {
           "q": "¿Es estafa este correo de \"cuota vencida\" o texto de peaje?",
@@ -2684,7 +2684,7 @@ export const SITE_CONFIG: SiteConfig = {
         "answersSearchPlaceholder": "搜索物业费、除雪、围栏、太阳能、滞洪池、租赁、防诈骗...",
         "noMatchHtml": "未找到直接匹配内容。请致电 Cedar Valley Management <a href=\"tel:9375550140\">937-555-0140</a> 或查看 <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a>。",
         "preset1Title": "仅限紧急要事",
-        "preset1Tag": "安静模式",
+        "preset1Tag": "精简",
         "preset1Desc": "仅发送紧急通知：后巷除雪、铺路封闭、水电问题、年度物业费与法定人数提醒。",
         "preset1Cadence": "每年约 4–6 次",
         "preset2Title": "季度简报 + 紧急通知",
@@ -2803,7 +2803,7 @@ export const SITE_CONFIG: SiteConfig = {
         },
         {
           "q": "Zoom 会议和委托投票（Proxy）如何参与？",
-          "body": "<p>董事会每季度召开开放式 Zoom 会议。无法参会可将委托书发给 <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a>。</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">添加 1月1日 物业费提醒</button>"
+          "body": "<p>董事会每季度召开开放式 Zoom 会议。无法参会可将委托书发给 <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a>。</p><a class=\"qa-action\" href=\"mailto:hoa@oakridgecommons.example.org?subject=Oakridge%20Commons%20Meeting%20Proxy\">发送委托书给 Cedar Valley</a>"
         },
         {
           "q": "“物业费逾期”邮件或高速收费短信是诈骗吗？",
@@ -2910,7 +2910,7 @@ export const SITE_CONFIG: SiteConfig = {
         "answersSearchPlaceholder": "शुल्क, बर्फ़, बाड़, सोलर, तालाब, किराया, धोखाधड़ी खोजें...",
         "noMatchHtml": "कोई सीधा मिलान नहीं मिला। Cedar Valley Management को <a href=\"tel:9375550140\">937-555-0140</a> पर कॉल करें या <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a> देखें।",
         "preset1Title": "केवल ज़रूरी अलर्ट",
-        "preset1Tag": "शांत",
+        "preset1Tag": "न्यूनतम",
         "preset1Desc": "सिर्फ़ ज़रूरी सूचनाएँ: गली में बर्फ़ हटाना, सड़क बंद होना, पानी-बिजली समस्या और वार्षिक शुल्क।",
         "preset1Cadence": "साल में ~4 से 6 बार",
         "preset2Title": "मौसमी अपडेट और अलर्ट",
@@ -3029,7 +3029,7 @@ export const SITE_CONFIG: SiteConfig = {
         },
         {
           "q": "Zoom बैठकें और प्रॉक्सी कैसे काम करते हैं?",
-          "body": "<p>बोर्ड तिमाही Zoom बैठकें और नवंबर में वार्षिक बैठक करता है। प्रॉक्सी <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> पर भेजें।</p><button class=\"qa-action\" type=\"button\" data-ics=\"dues\">1 जन शुल्क रिमाइंडर जोड़ें</button>"
+          "body": "<p>बोर्ड तिमाही Zoom बैठकें और नवंबर में वार्षिक बैठक करता है। प्रॉक्सी <a href=\"mailto:hoa@oakridgecommons.example.org\">hoa@oakridgecommons.example.org</a> पर भेजें।</p><a class=\"qa-action\" href=\"mailto:hoa@oakridgecommons.example.org?subject=Oakridge%20Commons%20Meeting%20Proxy\">Cedar Valley को प्रॉक्सी ईमेल करें</a>"
         },
         {
           "q": "क्या यह \"past-due HOA\" ईमेल या टोल टेक्स्ट धोखाधड़ी है?",
