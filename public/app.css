@@ -1073,7 +1073,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .site-header, .pulse-bar, .attrib-bar, .shell, .site-footer, .modal-backdrop { display: none !important; }
+  .skip-link, .sr-only, .resume-follow-btn, .site-header, .pulse-bar, .attrib-bar, .shell, .site-footer, .modal-backdrop { display: none !important; }
   .print-only-sheet {
     display: flex !important;
     flex-direction: column;
@@ -1089,7 +1089,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
     padding-bottom: 10px;
     border-bottom: 2.5px solid #0C3B60;
     box-shadow: 0 3px 0 #FFFFFF, 0 4.5px 0 #D97706;
-    margin-bottom: 15px;
+    margin-bottom: 12px;
   }
   .po-brand { display: flex; align-items: center; gap: 12px; }
   .po-logo { height: 48px; width: auto; display: block; }
@@ -1114,7 +1114,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
     border-radius: 4px;
     padding: 2px 8px;
   }
-  .po-sec { margin-bottom: 13px; }
+  .po-sec { margin-bottom: 11px; }
   .po-sec h2 {
     font-family: var(--display);
     font-size: 10.6pt;
