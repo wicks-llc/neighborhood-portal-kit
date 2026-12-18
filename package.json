@@ -1,13 +1,25 @@
 {
   "name": "neighborhood-portal-kit",
   "version": "1.0.0",
-  "private": false,
+  "private": true,
   "description": "Open-source HOA and neighborhood portal, authenticated map/list resident directory, and low-fatigue alert hub on Cloudflare Workers.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wicks-llc/neighborhood-portal-kit.git"
+  },
+  "homepage": "https://github.com/wicks-llc/neighborhood-portal-kit#readme",
+  "bugs": {
+    "url": "https://github.com/wicks-llc/neighborhood-portal-kit/issues"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node scripts/build-site.mjs",
     "build:pdf": "node scripts/build-pdf.mjs",
+    "vendor:maplibre": "node scripts/vendor-maplibre.mjs",
     "setup": "node scripts/setup.mjs",
     "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
     "dev": "wrangler dev",
@@ -26,13 +38,13 @@
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
-    "hono": "^4.7.4"
+    "hono": "^4.13.27"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250410.0",
     "axe-core": "^4.14.1",
-    "maplibre-gl": "^6.21.0",
+    "maplibre-gl": "6.22.0",
     "typescript": "^5.8.2",
-    "wrangler": "^4.79.0"
+    "wrangler": "^4.176.0"
   }
 }

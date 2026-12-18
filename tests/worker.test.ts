@@ -10,6 +10,7 @@ import { dispatchUpdateNotifications } from '../src/delivery.ts';
 import { cleanupDatabase } from '../src/hygiene.ts';
 import { parseByteRange, serveRangeAsset, sliceReadableStream } from '../src/media.ts';
 import { handleTelemetryRequest } from '../src/telemetry.ts';
+import { buildKnowledgeBaseFromConfig, renderFullMarkdown, type LiveTelemetrySummary } from '../src/agent.ts';
 import type { WorkerEnv } from '../src/types.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -632,6 +633,10 @@ describe('Telemetry edge caching & graceful degradation', () => {
     assert.equal(d1.partial, true);
     assert.equal(d1.tempF, 34);
     assert.equal(d1.aqi, null);
+
+    // Agent Markdown must read the same field names the telemetry endpoint emits
+    const md = renderFullMarkdown(buildKnowledgeBaseFromConfig(SITE_CONFIG), ORIGIN, [], d1 as unknown as LiveTelemetrySummary);
+    assert.match(md, /Trail wind: /);
 
     // Hit primary cache
     const r2 = await handleTelemetryRequest(`${ORIGIN}/api/telemetry`, cache as unknown as Cache);

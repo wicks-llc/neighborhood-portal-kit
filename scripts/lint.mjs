@@ -196,6 +196,26 @@ if (!/Cache-Control.*no-store/i.test(workerTxt)) {
   fail(`src/index.ts must preserve Cache-Control: no-store on private API routes`);
 }
 
+// 7. _headers must only reference assets that ship in public/ (catches leftovers from private deployments)
+for (const line of headersTxt.split('\n')) {
+  const route = line.trim();
+  if (!route.startsWith('/') || route.includes('*') || route === '/' || route === '/privacy') continue;
+  if (!fs.existsSync(path.join(ROOT, 'public', route))) {
+    fail(`public/_headers references ${route}, which does not exist in public/`);
+  }
+}
+
+// 8. Vendored MapLibre bundle must match the pinned maplibre-gl devDependency (run \`npm run vendor:maplibre\` after upgrading)
+const maplibreDist = path.join(ROOT, 'node_modules', 'maplibre-gl', 'dist');
+if (fs.existsSync(maplibreDist)) {
+  for (const f of ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl.css']) {
+    const vendored = path.join(ROOT, 'public', 'shared', f);
+    if (!fs.existsSync(vendored) || !fs.readFileSync(vendored).equals(fs.readFileSync(path.join(maplibreDist, f)))) {
+      fail(`public/shared/${f} is out of sync with node_modules/maplibre-gl (run npm run vendor:maplibre)`);
+    }
+  }
+}
+
 if (errors.length > 0) {
   console.error('Lint failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
   process.exit(1);

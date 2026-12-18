@@ -13,3 +13,13 @@ data/*.json
 *.local.sql
 .DS_Store
 dist/
+
+# Secrets, keys, and resident data exports (see PRIVACY.md)
+.env
+.env.*
+*.pem
+*.key
+*.csv
+*.sql
+!migrations/*.sql
+backups/

@@ -83,11 +83,15 @@ async function seedResident({
     .run();
 }
 
+const TEST_SESSION_SECRET = 'test-session-secret-0123456789abcdef0123456789abcdef';
+
 async function createSignedCookieForEmail(email) {
   const code = '424242';
   const normalized = email.trim().toLowerCase();
   const encoder = new TextEncoder();
-  const codeDigest = await crypto.subtle.digest('SHA-256', encoder.encode(`${normalized}:${code}`));
+  // Mirror the Worker's keyed OTP hash: HMAC-SHA256(SESSION_SECRET, "otp:<email>:<code>")
+  const hmacKey = await crypto.subtle.importKey('raw', encoder.encode(TEST_SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const codeDigest = await crypto.subtle.sign('HMAC', hmacKey, encoder.encode(`otp:${normalized}:${code}`));
   const codeHash = Array.from(new Uint8Array(codeDigest)).map((b) => b.toString(16).padStart(2, '0')).join('');
   const linkDigest = await crypto.subtle.digest('SHA-256', encoder.encode(`link_${normalized}_${Math.random()}`));
   const linkHash = Array.from(new Uint8Array(linkDigest)).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -172,7 +176,7 @@ before(async () => {
       assets: workerOptions.assets,
       bindings: {
         ...workerOptions.bindings,
-        SESSION_SECRET: 'test-session-secret-0123456789abcdef0123456789abcdef',
+        SESSION_SECRET: TEST_SESSION_SECRET,
       },
     })
   );

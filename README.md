@@ -133,7 +133,7 @@ Every template file, static page, and Worker route reads neighborhood details fr
 | Static builder | Renders HTML, service worker, theme init, CSS tokens, JSON-LD, typed TS config | [scripts/build-site.mjs](scripts/build-site.mjs), `templates/` |
 | Worker API | Passwordless auth, directory CRUD, governance RBAC, alerts, RSS, 206 audio, daily cron | [src/index.ts](src/index.ts), [src/governance.ts](src/governance.ts), [src/telemetry.ts](src/telemetry.ts), [src/media.ts](src/media.ts), [src/hygiene.ts](src/hygiene.ts) |
 | Agent layer | `llms.txt`, Markdown negotiation, Well-Known manifests, stateless read-only MCP server | [src/agent.ts](src/agent.ts), [public/robots.txt](public/robots.txt) |
-| Persistence | Households, residents, auth tokens, push subs, delivery logs, immutable audit log | `migrations/0001_init.sql` through `migrations/0004_ops_governance.sql` |
+| Persistence | Households, residents, auth tokens, push subs, delivery logs, immutable audit log | `migrations/0001_init.sql` through `migrations/0005_resident_privacy_and_invites.sql` |
 | Tooling | Onboarding wizard, VAPID generator, D1 admin bootstrap, security and a11y checks | [scripts/setup.mjs](scripts/setup.mjs), [scripts/bootstrap-admin.mjs](scripts/bootstrap-admin.mjs), [scripts/check-security.mjs](scripts/check-security.mjs), [scripts/check-a11y.mjs](scripts/check-a11y.mjs) |
 
 ## Security and operations docs

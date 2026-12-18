@@ -105,7 +105,7 @@ function asStr(v: unknown, maxLen = 400): string {
 }
 
 async function safeJson<T extends object>(
-  req: { json: () => Promise<unknown>; header?: (name: string) => string | undefined },
+  req: { text: () => Promise<string>; header?: (name: string) => string | undefined },
   maxBytes = 65536
 ): Promise<Partial<T>> {
   try {
@@ -113,7 +113,12 @@ async function safeJson<T extends object>(
     if (lenHdr && Number.parseInt(lenHdr, 10) > maxBytes) {
       return {};
     }
-    const val = await req.json();
+    // Enforce the cap on the bytes actually received too, since chunked bodies carry no Content-Length
+    const raw = await req.text();
+    if (raw.length > maxBytes) {
+      return {};
+    }
+    const val: unknown = JSON.parse(raw);
     return val && typeof val === 'object' && !Array.isArray(val) ? (val as Partial<T>) : {};
   } catch {
     return {};
@@ -454,28 +459,27 @@ app.get('/api/auth/me', async (c) => {
   if (!resident) {
     return c.json({ authenticated: false });
   }
-  const household = await c.env.DB.prepare(`SELECT * FROM households WHERE id = ?`)
-    .bind(resident.household_id)
-    .first<HouseholdRecord>();
   const prefs = await ensureNotificationPrefs(c.env.DB, resident.id);
-  const pushCountRow = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS cnt FROM push_subscriptions WHERE resident_id = ?`
-  )
-    .bind(resident.id)
-    .first<{ cnt: number }>();
-  const sessionCountRow = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS cnt FROM sessions WHERE resident_id = ? AND expires_at > datetime('now')`
-  )
-    .bind(resident.id)
-    .first<{ cnt: number }>();
-  const membersRows = await c.env.DB.prepare(
-    `SELECT id, full_name, email, show_email, show_phone
-     FROM residents
-     WHERE household_id = ? AND status = 'active'
-     ORDER BY created_at ASC, full_name ASC`
-  )
-    .bind(resident.household_id)
-    .all<{ id: string; full_name: string; email: string; show_email: number; show_phone: number }>();
+  // One D1 round trip for the remaining independent reads
+  const [householdRes, countsRes, membersRows] = await c.env.DB.batch([
+    c.env.DB.prepare(`SELECT * FROM households WHERE id = ?`).bind(resident.household_id),
+    c.env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM push_subscriptions WHERE resident_id = ?1) AS push_cnt,
+              (SELECT COUNT(*) FROM sessions WHERE resident_id = ?1 AND expires_at > datetime('now')) AS session_cnt`
+    ).bind(resident.id),
+    c.env.DB.prepare(
+      `SELECT id, full_name, email, show_email, show_phone
+       FROM residents
+       WHERE household_id = ? AND status = 'active'
+       ORDER BY created_at ASC, full_name ASC`
+    ).bind(resident.household_id),
+  ]) as [
+    D1Result<HouseholdRecord>,
+    D1Result<{ push_cnt: number; session_cnt: number }>,
+    D1Result<{ id: string; full_name: string; email: string; show_email: number; show_phone: number }>,
+  ];
+  const household = householdRes.results[0] ?? null;
+  const counts = countsRes.results[0];
 
   return c.json({
     authenticated: true,
@@ -487,7 +491,7 @@ app.get('/api/auth/me', async (c) => {
       role: resident.role,
       showEmail: Boolean(resident.show_email),
       showPhone: Boolean(resident.show_phone),
-      activeSessionCount: sessionCountRow?.cnt || 1,
+      activeSessionCount: counts?.session_cnt || 1,
     },
     household: household
       ? {
@@ -525,7 +529,7 @@ app.get('/api/auth/me', async (c) => {
       smsPhone: prefs.sms_phone,
       quietStartHour: prefs.quiet_start_hour,
       quietEndHour: prefs.quiet_end_hour,
-      pushDeviceCount: pushCountRow?.cnt || 0,
+      pushDeviceCount: counts?.push_cnt || 0,
     },
   });
 });
@@ -634,11 +638,8 @@ app.post('/api/auth/verify-code', async (c) => {
     return c.json({ error: 'That code is invalid or expired. Request a fresh code to continue.' }, 401);
   }
 
-  const expectedKeyed = await hashIdentifier(c.env, 'otp', `${email}:${code}`);
-  const expectedLegacy = await sha256Hex(`${email}:${code}`);
-  const matched =
-    timingSafeEqual(candidate.code_hash, expectedKeyed) ||
-    timingSafeEqual(candidate.code_hash, expectedLegacy);
+  const expectedHash = await hashIdentifier(c.env, 'otp', `${email}:${code}`);
+  const matched = timingSafeEqual(candidate.code_hash, expectedHash);
 
   if (!matched) {
     return c.json({ error: 'That code is invalid or expired. Request a fresh code to continue.' }, 401);
@@ -666,6 +667,14 @@ app.post('/api/auth/verify-code', async (c) => {
   return c.json({ ok: true });
 });
 
+function renderExpiredLinkPage(env: WorkerEnv): string {
+  const siteName = escapeHtml(env.SITE_NAME || SITE_CONFIG.name);
+  const p = SITE_CONFIG.theme?.light || {};
+  const ink = p.ink || '#0B253C';
+  const navy = p.navy || '#0C3B60';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>That sign-in link has expired</h2><p>Magic links work once and expire after ${AUTH_CODE_TTL_MINUTES} minutes. Head back to ${siteName} to request a fresh code.</p><p><a href="/" style="color:${navy};font-weight:600;">Return to ${siteName}</a></p></body></html>`;
+}
+
 // GET renders a safe POST confirmation page so corporate email link-scanners cannot burn the magic link
 app.get('/api/auth/verify', async (c) => {
   const token = (c.req.query('token') || '').trim();
@@ -680,7 +689,7 @@ app.get('/api/auth/verify', async (c) => {
   const navy = p.navy || '#0C3B60';
   if (!token || !/^[a-f0-9]{40,80}$/i.test(token)) {
     return c.html(
-      `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>That sign-in link has expired</h2><p>Magic links work once and expire after 15 minutes. Head back to ${siteName} to request a fresh code.</p><p><a href="/" style="color:${navy};font-weight:600;">Return to ${siteName}</a></p></body></html>`,
+      renderExpiredLinkPage(c.env),
       400
     );
   }
@@ -698,10 +707,6 @@ app.post('/api/auth/verify', async (c) => {
 
   const form = await c.req.parseBody().catch(() => ({} as Record<string, string>));
   const token = String(form.token || '').trim();
-  const siteName = escapeHtml(c.env.SITE_NAME || SITE_CONFIG.name);
-  const p = SITE_CONFIG.theme?.light || {};
-  const ink = p.ink || '#0B253C';
-  const navy = p.navy || '#0C3B60';
   if (!token || !/^[a-f0-9]{40,80}$/i.test(token)) {
     return c.redirect('/#signin-error', 302);
   }
@@ -719,7 +724,7 @@ app.post('/api/auth/verify', async (c) => {
 
   if (!tokenRow) {
     return c.html(
-      `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>That sign-in link has expired</h2><p>Magic links work once and expire after 15 minutes. Head back to ${siteName} to request a fresh code.</p><p><a href="/" style="color:${navy};font-weight:600;">Return to ${siteName}</a></p></body></html>`,
+      renderExpiredLinkPage(c.env),
       400
     );
   }
@@ -837,15 +842,26 @@ app.get('/api/directory', async (c) => {
     return c.json({ error: `Sign in with your ${SITE_CONFIG.shortName} resident email to view the neighbor directory.` }, 401);
   }
 
-  const households = await c.env.DB.prepare(
-    `SELECT * FROM households WHERE status = 'active' AND (show_in_directory = 1 OR id = ?) ORDER BY street_name ASC, CAST(street_number AS INTEGER) ASC, address_line ASC`
-  )
-    .bind(resident.household_id)
-    .all<HouseholdRecord>();
-
-  const residentsRows = await c.env.DB.prepare(
-    `SELECT id, household_id, email, phone, show_email, show_phone FROM residents WHERE status = 'active' ORDER BY full_name ASC`
-  ).all<{ id: string; household_id: string; email: string; phone: string; show_email: number; show_phone: number }>();
+  // One D1 round trip; contact rows are limited to households the viewer can actually see
+  const [households, residentsRows, totalStatsRes] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `SELECT * FROM households WHERE status = 'active' AND (show_in_directory = 1 OR id = ?) ORDER BY street_name ASC, CAST(street_number AS INTEGER) ASC, address_line ASC`
+    ).bind(resident.household_id),
+    c.env.DB.prepare(
+      `SELECT r.id, r.household_id, r.email, r.phone, r.show_email, r.show_phone
+       FROM residents r
+       JOIN households h ON h.id = r.household_id
+       WHERE r.status = 'active' AND h.status = 'active' AND (h.show_in_directory = 1 OR h.id = ?)
+       ORDER BY r.full_name ASC`
+    ).bind(resident.household_id),
+    c.env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM households WHERE status = 'active') AS total_households, (SELECT COUNT(*) FROM residents WHERE status = 'active') AS total_residents`
+    ),
+  ]) as [
+    D1Result<HouseholdRecord>,
+    D1Result<{ id: string; household_id: string; email: string; phone: string; show_email: number; show_phone: number }>,
+    D1Result<{ total_households: number; total_residents: number }>,
+  ];
 
   const byHousehold = new Map<
     string,
@@ -888,9 +904,7 @@ app.get('/api/directory', async (c) => {
     };
   });
 
-  const totalStats = await c.env.DB.prepare(
-    `SELECT (SELECT COUNT(*) FROM households WHERE status = 'active') AS total_households, (SELECT COUNT(*) FROM residents WHERE status = 'active') AS total_residents`
-  ).first<{ total_households: number; total_residents: number }>();
+  const totalStats = totalStatsRes.results[0];
 
   return c.json({
     households: items,
@@ -1181,9 +1195,9 @@ app.post('/api/notifications/push/subscribe', async (c) => {
   if (!resident) return c.json({ error: 'Sign in required.' }, 401);
 
   const body = await safeJson<{ endpoint: string; keys: { p256dh?: string; auth?: string } }>(c.req);
-  const endpoint = (body.endpoint || '').trim();
-  const p256dh = (body.keys?.p256dh || '').trim();
-  const auth = (body.keys?.auth || '').trim();
+  const endpoint = asStr(body.endpoint, 4096);
+  const p256dh = asStr(body.keys?.p256dh, 200);
+  const auth = asStr(body.keys?.auth, 100);
 
   // Strict Web Push SSRF allowlist: only official Apple/Google/Mozilla/Microsoft/Samsung push hosts
   if (!isAllowedPushEndpoint(endpoint) || p256dh.length < 40 || p256dh.length > 140 || auth.length < 16 || auth.length > 64) {
@@ -1612,7 +1626,7 @@ app.patch('/api/admin/residents/:id/role', async (c) => {
     actor: resident,
     targetResidentId: c.req.param('id'),
     newRole: body.role,
-    reason: body.reason || '',
+    reason: asStr(body.reason, 400),
     ipHash: await getClientIpHash(c),
   });
 
@@ -1633,7 +1647,7 @@ app.post('/api/admin/residents/:id/revoke-sessions', async (c) => {
     db: c.env.DB,
     actor: resident,
     targetResidentId: c.req.param('id'),
-    reason: body.reason || '',
+    reason: asStr(body.reason, 400),
     ipHash: await getClientIpHash(c),
   });
 
@@ -1654,7 +1668,7 @@ app.post('/api/admin/residents/:id/offboard', async (c) => {
     db: c.env.DB,
     actor: resident,
     targetResidentId: c.req.param('id'),
-    reason: body.reason || '',
+    reason: asStr(body.reason, 400),
     ipHash: await getClientIpHash(c),
   });
   if (!res.ok) return c.json({ error: res.error }, res.status);
@@ -1670,7 +1684,7 @@ app.post('/api/admin/residents/:id/restore', async (c) => {
     db: c.env.DB,
     actor: resident,
     targetResidentId: c.req.param('id'),
-    reason: body.reason || '',
+    reason: asStr(body.reason, 400),
     ipHash: await getClientIpHash(c),
   });
   if (!res.ok) return c.json({ error: res.error }, res.status);
@@ -1686,7 +1700,7 @@ app.post('/api/admin/households/:id/offboard', async (c) => {
     db: c.env.DB,
     actor: resident,
     householdId: c.req.param('id'),
-    reason: body.reason || '',
+    reason: asStr(body.reason, 400),
     ipHash: await getClientIpHash(c),
   });
   if (!res.ok) return c.json({ error: res.error }, res.status);
@@ -1778,14 +1792,13 @@ app.post('/api/admin/updates', async (c) => {
     sendNotifications: boolean;
   }>(c.req);
 
-  const title = (body.title || '').trim().slice(0, 140);
+  const title = asStr(body.title, 140);
   const category: UpdateCategory =
     body.category === 'urgent' || body.category === 'community' ? body.category : 'seasonal';
-  const authorLabel = (body.authorLabel || resident.full_name).trim().slice(0, 100);
+  const authorLabel = asStr(body.authorLabel, 100) || resident.full_name.slice(0, 100);
   const isOfficial = body.isOfficial ? 1 : 0;
   const aiAssisted = body.aiAssisted ? 1 : 0;
-  const paragraphs = (body.bodyText || '')
-    .slice(0, 12000)
+  const paragraphs = asStr(body.bodyText, 12000)
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
@@ -2055,7 +2068,7 @@ app.post('/api/admin/access-requests/:id/decision', async (c) => {
 async function handleDirectoryImportRequest(
   c: {
     env: WorkerEnv;
-    req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };
+    req: { text: () => Promise<string>; header: (name: string) => string | undefined };
     get: (key: 'resident') => ResidentRecord | null;
     json: (data: unknown, status?: 200 | 400 | 403 | 404 | 409 | 413) => Response;
   },
@@ -2472,19 +2485,7 @@ app.on(['GET', 'HEAD'], '/assets/:file{.+\\.mp3$}', async (c) => {
 });
 
 // Markdown content negotiation on / and /index.html + Link discovery headers on HTML
-app.on(['GET', 'HEAD'], '/', async (c) => {
-  if (acceptsMarkdown(c.req.header('accept'))) {
-    return serveFullMarkdownResponse(c, '/?format=markdown');
-  }
-  const res = await c.env.ASSETS.fetch(c.req.raw);
-  const newRes = new Response(c.req.method === 'HEAD' ? null : res.body, res);
-  applySecurityHeaders(newRes.headers, c.env, false);
-  newRes.headers.set('Vary', 'Accept');
-  newRes.headers.set('Link', AGENT_LINK_HEADER);
-  return newRes;
-});
-
-app.on(['GET', 'HEAD'], '/index.html', async (c) => {
+app.on(['GET', 'HEAD'], ['/', '/index.html'], async (c) => {
   if (acceptsMarkdown(c.req.header('accept'))) {
     return serveFullMarkdownResponse(c, '/?format=markdown');
   }

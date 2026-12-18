@@ -2077,6 +2077,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   // -------------------------------------------------------------------------
   let lastCsvPreview = null;
   let rosterItems = [];
+  let rosterRequestSeq = 0;
+  let rosterSearchTimer = 0;
   let activeActionCtx = null;
 
   function renderAuditLogs(logs) {
@@ -2194,6 +2196,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const status = document.getElementById("adm-roster-status").value;
     const q = document.getElementById("adm-roster-search").value.trim();
     const qs = "?status=" + encodeURIComponent(status) + (q ? "&q=" + encodeURIComponent(q) : "");
+    const requestSeq = ++rosterRequestSeq;
     const noteEl = document.getElementById("adm-roster-note");
     const isFullAdmin = authState.resident.role === "admin";
     noteEl.textContent = isFullAdmin
@@ -2202,6 +2205,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
 
     try {
       const data = await api("/api/admin/residents" + qs);
+      if (requestSeq !== rosterRequestSeq) return; // a newer search superseded this response
       rosterItems = data.residents || [];
       const body = document.getElementById("adm-roster-body");
       if (rosterItems.length === 0) {
@@ -2363,7 +2367,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   document.getElementById("adm-action-cancel").addEventListener("click", closeGovernanceAction);
   document.getElementById("adm-action-close-btn").addEventListener("click", closeGovernanceAction);
   document.getElementById("adm-roster-status").addEventListener("change", loadAdminRoster);
-  document.getElementById("adm-roster-search").addEventListener("input", loadAdminRoster);
+  document.getElementById("adm-roster-search").addEventListener("input", () => {
+    clearTimeout(rosterSearchTimer);
+    rosterSearchTimer = setTimeout(loadAdminRoster, 250);
+  });
   document.getElementById("adm-roster-refresh").addEventListener("click", loadAdminRoster);
   document.getElementById("adm-audit-filter").addEventListener("change", loadAdminAuditLogs);
   document.getElementById("adm-audit-refresh").addEventListener("click", loadAdminAuditLogs);

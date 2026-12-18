@@ -33,13 +33,14 @@ Guardrails, architecture boundaries, and verification rules for AI agents modify
 | `src/hygiene.ts` | Daily cron D1 cleanup for expired tokens, expired sessions, stale rate limits, and 90+ day delivery logs |
 | `src/geocode.ts`, `scripts/lib/geocode.mjs` | Deterministic street geocoder driven by `location.streets` |
 | `src/webpush.ts`, `src/crypto.ts`, `src/types.ts` | RFC 8291 Web Push encryption, Web Crypto primitives, and Worker/D1 TypeScript types |
-| `migrations/` | Sequential Cloudflare D1 SQL migrations (`0001_init.sql` through `0004_ops_governance.sql`) |
+| `migrations/` | Sequential Cloudflare D1 SQL migrations (`0001_init.sql` through `0005_resident_privacy_and_invites.sql`) |
 | `tests/` | Unit tests (`unit.test.mjs`), Worker perf/caching/hygiene tests (`worker.test.ts`), and Miniflare governance tests (`governance.test.mjs`) |
 | `scripts/lint.mjs`, `check-security.mjs`, `check-a11y.mjs` | Automated privacy/CSP/syntax lint, live security/206 smoke tests, and headless Chrome WCAG 2.2 AA checks |
 
 ## Adding schema or Worker bindings
 
-- Add schema changes as a new numbered file in `migrations/` (`0005_<name>.sql`); never edit already-applied migration files.
+- Add schema changes as a new numbered file in `migrations/` (`0006_<name>.sql`); never edit already-applied migration files.
+- MapLibre GL is vendored into `public/shared/` from the exact-pinned `maplibre-gl` devDependency. To upgrade, bump the pin, run `npm install && npm run vendor:maplibre`, and commit both; `npm run lint` fails if the two drift.
 - If you add or rename a binding in `wrangler.example.jsonc`, run `npm run types` and update `src/types.ts` to keep `WorkerEnv` aligned.
 - Run `CI=true npm run db:migrate:local` after creating a new migration to verify clean SQLite/D1 execution.
 
