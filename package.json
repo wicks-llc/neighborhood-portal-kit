@@ -14,7 +14,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "build": "node scripts/build-site.mjs",
@@ -27,7 +27,7 @@
     "types": "wrangler types -c wrangler.example.jsonc --strict-vars=false",
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint.mjs",
-    "test:unit": "node tests/unit.test.mjs",
+    "test:unit": "node --import ./tests/register-ts.mjs tests/unit.test.mjs",
     "test:worker": "node --import ./tests/register-ts.mjs --test tests/worker.test.ts",
     "test:governance": "node --test tests/governance.test.mjs",
     "test": "npm run test:unit && npm run test:worker && npm run test:governance",
@@ -38,13 +38,21 @@
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
-    "hono": "^4.13.27"
+    "hono": "^5.0.3"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250410.0",
     "axe-core": "^4.14.1",
-    "maplibre-gl": "6.22.0",
-    "typescript": "^5.8.2",
+    "typescript": "^7.1.2",
     "wrangler": "^4.176.0"
+  },
+  "vendored": {
+    "maplibre-gl": {
+      "version": "6.22.0",
+      "sha256": {
+        "maplibre-gl.mjs": "69aabd76b8f12c0ea23ad7baa1aa2450bf03779260c27cec184c17db25468dbc",
+        "maplibre-gl-worker.mjs": "14531afed0d916ee11ae33d6be255a0ed815e705f4215cf7bf742c871290f850",
+        "maplibre-gl.css": "6ab12996c35314b14b2d5fdb0a151bc40c20a94a3b8ef02128c8e82202ce6cf2"
+      }
+    }
   }
 }

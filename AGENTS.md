@@ -40,7 +40,7 @@ Guardrails, architecture boundaries, and verification rules for AI agents modify
 ## Adding schema or Worker bindings
 
 - Add schema changes as a new numbered file in `migrations/` (`0006_<name>.sql`); never edit already-applied migration files.
-- MapLibre GL is vendored into `public/shared/` from the exact-pinned `maplibre-gl` devDependency. To upgrade, bump the pin, run `npm install && npm run vendor:maplibre`, and commit both; `npm run lint` fails if the two drift.
+- MapLibre GL is vendored into `public/shared/` (not installed as a dependency). To upgrade, run `npm run vendor:maplibre -- <version>` and commit `public/shared/*` with the updated `vendored` hashes in `package.json`; `npm run lint` fails if they drift.
 - If you add or rename a binding in `wrangler.example.jsonc`, run `npm run types` and update `src/types.ts` to keep `WorkerEnv` aligned.
 - Run `CI=true npm run db:migrate:local` after creating a new migration to verify clean SQLite/D1 execution.
 

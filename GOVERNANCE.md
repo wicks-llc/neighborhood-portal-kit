@@ -41,7 +41,7 @@ Follow this sequence whenever board officers rotate or a volunteer site steward 
 
 ## Resident onboarding and offboarding
 
-New residents join through an HOA roster CSV import, an admin-approved `Request resident access` submission, or a self-service household invite (`POST /api/household/invite`) sent by an existing active adult at the same address. Household invites always create `resident` accounts with `show_email = 0` and `show_phone = 0`, enforce a cap of 6 active adults per household, reject emails already in use or previously archived, and log `household.member_invited` in `admin_audit_log`. Access requests require review by a `board` or `admin` user against current property records before approval.
+New residents join through an HOA roster CSV import, an admin-approved `Request resident access` submission, or a self-service household invite (`POST /api/household/invite`) sent by an existing active adult at the same address. Household invites always create `resident` accounts with `show_email = 0` and `show_phone = 0`, enforce a cap of 6 active adults per household, reject emails already in use or previously archived, log `household.member_invited` in `admin_audit_log`, and email every active `board` and `admin` user so a mistaken or unwanted invite can be offboarded from the Admin tab. Access requests require review by a `board` or `admin` user against current property records before approval.
 
 When a resident moves out or requests removal:
 

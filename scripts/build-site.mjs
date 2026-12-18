@@ -742,6 +742,19 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     fs.writeFileSync(path.join(publicDir, 'privacy.html'), privacyHtml);
   }
 
+  // Keep the static-asset X-Robots-Tag in public/_headers in step with config.robotsNoindex
+  // (the Worker applies the same rule at runtime via ROBOTS_NOINDEX).
+  const headersPath = path.join(publicDir, '_headers');
+  if (fs.existsSync(headersPath)) {
+    const robotsLine = '  X-Robots-Tag: noindex, nofollow';
+    const lines = fs.readFileSync(headersPath, 'utf8').split('\n').filter((l) => l !== robotsLine);
+    if (config.robotsNoindex !== false) {
+      const permissionsIdx = lines.findIndex((l) => l.startsWith('  Permissions-Policy:'));
+      lines.splice(permissionsIdx + 1, 0, robotsLine);
+    }
+    fs.writeFileSync(headersPath, lines.join('\n'));
+  }
+
   return { targetRoot, config, cacheBust };
 }
 

@@ -675,6 +675,16 @@ function renderExpiredLinkPage(env: WorkerEnv): string {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in link expired</title></head><body style="font-family:-apple-system,sans-serif;max-width:480px;margin:48px auto;padding:20px;color:${ink};"><h2>That sign-in link has expired</h2><p>Magic links work once and expire after ${AUTH_CODE_TTL_MINUTES} minutes. Head back to ${siteName} to request a fresh code.</p><p><a href="/" style="color:${navy};font-weight:600;">Return to ${siteName}</a></p></body></html>`;
 }
 
+/** Emails every active board member and admin (used for access requests and household invites). */
+async function notifyBoardMembers(env: WorkerEnv, msg: { subject: string; text: string; html: string }): Promise<void> {
+  const admins = await env.DB.prepare(
+    `SELECT email FROM residents WHERE role IN ('admin', 'board') AND status = 'active'`
+  ).all<{ email: string }>();
+  for (const a of admins.results) {
+    await sendEmail(env, { to: a.email, ...msg });
+  }
+}
+
 // GET renders a safe POST confirmation page so corporate email link-scanners cannot burn the magic link
 app.get('/api/auth/verify', async (c) => {
   const token = (c.req.query('token') || '').trim();
@@ -812,22 +822,14 @@ app.post('/api/auth/request-access', async (c) => {
     .bind(randomId('req'), fullName, email, addressLine, phone, note, optInDirectory)
     .run();
 
+  const origin = getTrustedOrigin(c.env, c.req.url);
   safeWaitUntil(
     c,
-    (async () => {
-      const admins = await c.env.DB.prepare(
-        `SELECT email FROM residents WHERE role IN ('admin', 'board') AND status = 'active'`
-      ).all<{ email: string }>();
-      const origin = getTrustedOrigin(c.env, c.req.url);
-      for (const a of admins.results) {
-        await sendEmail(c.env, {
-          to: a.email,
-          subject: `New ${SITE_CONFIG.shortName} resident access request: ${fullName}`,
-          text: `${fullName} (${email}) at ${addressLine} requested access to ${SITE_CONFIG.name}.\n\nReview and approve in the Admin tab: ${origin}/#admin`,
-          html: `<p><strong>${escapeHtml(fullName)}</strong> (${escapeHtml(email)}) at <strong>${escapeHtml(addressLine)}</strong> requested access to ${escapeHtml(SITE_CONFIG.name)}.</p><p><a href="${escapeHtml(origin)}/#admin">Open the Admin panel to approve or deny</a></p>`,
-        });
-      }
-    })()
+    notifyBoardMembers(c.env, {
+      subject: `New ${SITE_CONFIG.shortName} resident access request: ${fullName}`,
+      text: `${fullName} (${email}) at ${addressLine} requested access to ${SITE_CONFIG.name}.\n\nReview and approve in the Admin tab: ${origin}/#admin`,
+      html: `<p><strong>${escapeHtml(fullName)}</strong> (${escapeHtml(email)}) at <strong>${escapeHtml(addressLine)}</strong> requested access to ${escapeHtml(SITE_CONFIG.name)}.</p><p><a href="${escapeHtml(origin)}/#admin">Open the Admin panel to approve or deny</a></p>`,
+    })
   );
 
   return c.json({ ok: true, message: NEUTRAL_ACCESS_MSG });
@@ -1103,6 +1105,16 @@ app.post('/api/household/invite', async (c) => {
   const origin = getTrustedOrigin(c.env, c.req.url);
   const mail = buildHouseholdInviteEmail(origin, resident.full_name, household.address_line);
   safeWaitUntil(c, sendEmail(c.env, { to: email, ...mail }));
+  // Self-service invites grant directory access immediately, so the Board gets an after-the-fact
+  // notice it can act on (offboard from the Admin tab) if the person does not live there.
+  safeWaitUntil(
+    c,
+    notifyBoardMembers(c.env, {
+      subject: `${SITE_CONFIG.shortName} household invite: ${fullName} added to ${household.address_line}`,
+      text: `${resident.full_name} added ${fullName} (${email}) as a resident of ${household.address_line}. They can sign in and see the neighbor directory now.\n\nIf this person does not live there, offboard them in the Admin tab: ${origin}/#admin`,
+      html: `<p><strong>${escapeHtml(resident.full_name)}</strong> added <strong>${escapeHtml(fullName)}</strong> (${escapeHtml(email)}) as a resident of <strong>${escapeHtml(household.address_line)}</strong>. They can sign in and see the neighbor directory now.</p><p>If this person does not live there, <a href="${escapeHtml(origin)}/#admin">offboard them in the Admin panel</a>.</p>`,
+    })
+  );
 
   return c.json(
     {
