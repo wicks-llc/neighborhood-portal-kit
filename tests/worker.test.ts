@@ -8,6 +8,18 @@ import { app, default as workerEntry } from '../src/index.ts';
 import { SITE_CONFIG } from '../src/generated/site-config.ts';
 import { dispatchUpdateNotifications, sendEmail } from '../src/delivery.ts';
 import { cleanupDatabase } from '../src/hygiene.ts';
+import {
+  DAILY_CRON,
+  DIGEST_CRON,
+  maybeStartDuesCycle,
+  nextDueDate,
+  planDuesReminders,
+  runWeeklyDigest,
+  sendDuesReminderRound,
+  zonedTimeToUtcMs,
+} from '../src/scheduled-mail.ts';
+import { BOARD_INBOX_HEADER, handleBoardInboxEmail, type InboundEmail } from '../src/board-inbox.ts';
+import type { SiteConfig } from '../src/config-types.ts';
 import { parseByteRange, serveRangeAsset, sliceReadableStream } from '../src/media.ts';
 import { handleTelemetryRequest } from '../src/telemetry.ts';
 import { buildKnowledgeBaseFromConfig, renderFullMarkdown, type LiveTelemetrySummary } from '../src/agent.ts';
@@ -623,6 +635,282 @@ describe('Single Cloudflare mail path (no third-party mail or SMS vendors)', () 
     assert.equal('smsConfigured' in health, false);
     const cfg = (await (await app.request(`${ORIGIN}/api/notifications/config`, {}, env)).json()) as Record<string, unknown>;
     assert.equal('smsActive' in cfg, false);
+  });
+});
+
+function seedNeighbors(raw: DatabaseSync) {
+  raw.exec(`
+    INSERT INTO households (id, street_name, address_line, display_name) VALUES ('hh_a', 'Oakridge Way', '101 Oakridge Way', 'A Home');
+    INSERT INTO households (id, street_name, address_line, display_name) VALUES ('hh_b', 'Oakridge Way', '103 Oakridge Way', 'B Home');
+    INSERT INTO residents (id, household_id, full_name, email, role) VALUES ('res_admin', 'hh_a', 'Ada Admin', 'admin@example.org', 'admin');
+    INSERT INTO residents (id, household_id, full_name, email, role) VALUES ('res_board', 'hh_a', 'Bo Board', 'board.member@example.org', 'board');
+    INSERT INTO residents (id, household_id, full_name, email) VALUES ('res_digest', 'hh_b', 'Dee Digest', 'digest@example.org');
+    INSERT INTO residents (id, household_id, full_name, email) VALUES ('res_quiet', 'hh_b', 'Quinn Quiet', 'quiet@example.org');
+    INSERT INTO residents (id, household_id, full_name, email, status) VALUES ('res_gone', 'hh_b', 'Gus Gone', 'gone@example.org', 'archived');
+    INSERT INTO notification_prefs (resident_id, email_enabled, weekly_digest, unsubscribe_token) VALUES ('res_digest', 1, 1, 'unsub_digest');
+    INSERT INTO notification_prefs (resident_id, email_enabled, weekly_digest, unsubscribe_token) VALUES ('res_quiet', 0, 1, 'unsub_quiet');
+    INSERT INTO notification_prefs (resident_id, email_enabled, weekly_digest, unsubscribe_token) VALUES ('res_gone', 1, 1, 'unsub_gone');
+  `);
+}
+
+function capturingEnv(db: D1Database, overrides: Partial<WorkerEnv> = {}) {
+  const sent: Array<{ to: string; subject: string; text: string; headers?: Record<string, string> }> = [];
+  const env = makeTestEnv(db, {
+    EMAIL: {
+      send: async (msg: { to: string; subject: string; text: string; headers?: Record<string, string> }) => {
+        sent.push(msg);
+        return { messageId: `m${sent.length}` };
+      },
+    } as unknown as SendEmail,
+    ...overrides,
+  });
+  return { env, sent };
+}
+
+const EXTRAS_CONFIG: SiteConfig = {
+  ...SITE_CONFIG,
+  digest: { enabled: true },
+  duesReminders: {
+    enabled: true,
+    label: 'Annual HOA dues',
+    dueMonthDay: '01-01',
+    daysBefore: [14, 3],
+    sendHourLocal: 9,
+    note: 'Mail a check to skip the card fee.',
+  },
+};
+
+describe('Weekly digest', () => {
+  it('emails only active opted-in residents once per week, with one-click unsubscribe, and skips quiet weeks', async () => {
+    const { db, raw } = createTestD1();
+    seedNeighbors(raw);
+    const { env, sent } = capturingEnv(db);
+    const now = new Date('2026-12-19T14:00:00Z');
+
+    const quiet = await runWeeklyDigest(env, now, EXTRAS_CONFIG);
+    assert.equal(quiet.skipped, 'no_updates');
+    assert.equal(sent.length, 0);
+
+    raw.exec(`
+      INSERT INTO updates (id, slug, title, category, author_label, summary, body_paragraphs_json, published_at)
+      VALUES ('u1', 'snow', 'Alley plowing Monday', 'urgent', 'Board', 'Plows run at 2 inches.', '[]', '2026-12-17 15:00:00');
+      INSERT INTO updates (id, slug, title, category, author_label, summary, body_paragraphs_json, published_at)
+      VALUES ('u_old', 'old', 'Old news', 'community', 'Neighbor', 'Last month.', '[]', '2026-11-01 15:00:00');
+    `);
+    const nextWeek = new Date('2026-12-26T14:00:00Z');
+    raw.exec(`UPDATE updates SET published_at = '2026-12-24 15:00:00' WHERE id = 'u1'`);
+    const out = await runWeeklyDigest(env, nextWeek, EXTRAS_CONFIG);
+    assert.equal(out.skipped, null);
+    assert.equal(out.updateCount, 1);
+    assert.deepEqual(sent.map((m) => m.to), ['digest@example.org']);
+    assert.match(sent[0].subject, /1 update$/);
+    assert.match(sent[0].text, /Alley plowing Monday/);
+    assert.equal(sent[0].text.includes('Old news'), false);
+    assert.match(sent[0].text, /Annual HOA dues are due January 1, 2027/);
+    assert.match(sent[0].headers?.['List-Unsubscribe'] || '', /unsub_digest/);
+
+    const again = await runWeeklyDigest(env, nextWeek, EXTRAS_CONFIG);
+    assert.equal(again.skipped, 'already_sent');
+    assert.equal(sent.length, 1);
+
+    const off = await runWeeklyDigest(env, new Date('2027-01-02T14:00:00Z'), { ...EXTRAS_CONFIG, digest: { enabled: false } });
+    assert.equal(off.skipped, 'disabled');
+  });
+
+  it('saves the weekly digest preference through the prefs API and routes the Saturday cron to the digest', async () => {
+    const { db, raw } = createTestD1();
+    seedNeighbors(raw);
+    const { randomHex, hmacSha256Hex, sha256Hex } = await import('../src/crypto.ts');
+    const env = makeTestEnv(db);
+    const token = randomHex(32);
+    raw.exec(`INSERT INTO sessions (id, resident_id, token_hash, expires_at) VALUES ('ses_d', 'res_digest', '${await sha256Hex(token)}', datetime('now', '+1 day'))`);
+    const cookie = `${SESSION_COOKIE}=${token}.${await hmacSha256Hex(env.SESSION_SECRET!, token)}`;
+    const patch = await app.request(
+      `${ORIGIN}/api/notifications/prefs`,
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: ORIGIN }, body: JSON.stringify({ weeklyDigest: false, smsPhone: '+13175550100' }) },
+      env
+    );
+    assert.equal(patch.status, 200);
+    const row = raw.prepare(`SELECT weekly_digest, sms_phone FROM notification_prefs WHERE resident_id = 'res_digest'`).get() as { weekly_digest: number; sms_phone: string };
+    assert.equal(row.weekly_digest, 0);
+    assert.equal(row.sms_phone, '');
+    const got = (await (await app.request(`${ORIGIN}/api/notifications/prefs`, { headers: { Cookie: cookie } }, env)).json()) as Record<string, unknown>;
+    assert.equal(got.weeklyDigest, false);
+
+    const waits: Promise<unknown>[] = [];
+    await workerEntry.scheduled!(
+      { cron: DIGEST_CRON, scheduledTime: Date.now() } as ScheduledController,
+      env,
+      { waitUntil: (p: Promise<unknown>) => waits.push(p) } as unknown as ExecutionContext
+    );
+    await Promise.all(waits);
+    assert.equal(waits.length, 1);
+    const cleanupRows = (raw.prepare(`SELECT COUNT(*) AS c FROM digest_runs`).get() as { c: number }).c;
+    assert.equal(cleanupRows, SITE_CONFIG.digest?.enabled ? 1 : 0);
+  });
+});
+
+describe('Dues reminders (Workflow scheduling)', () => {
+  it('computes DST-aware local send times and the next recurring due date', () => {
+    assert.equal(new Date(zonedTimeToUtcMs('2026-12-18', 9, 'America/Indiana/Indianapolis')).toISOString(), '2026-12-18T14:00:00.000Z');
+    assert.equal(new Date(zonedTimeToUtcMs('2026-07-01', 9, 'America/Indiana/Indianapolis')).toISOString(), '2026-07-01T13:00:00.000Z');
+    assert.equal(nextDueDate(new Date('2026-12-18T12:00:00Z'), '01-01', 'America/New_York'), '2027-01-01');
+    assert.equal(nextDueDate(new Date('2027-01-01T12:00:00Z'), '01-01', 'America/New_York'), '2027-01-01');
+    const plan = planDuesReminders('2027-01-01', [3, 14, 14, -1], 9, 'America/New_York');
+    assert.deepEqual(plan.map((p) => p.daysBefore), [14, 3]);
+    assert.equal(new Date(plan[0].sendAtMs).toISOString(), '2026-12-18T14:00:00.000Z');
+  });
+
+  it('starts exactly one Workflow per cycle from the daily cron and only inside the start window', async () => {
+    const { db, raw } = createTestD1();
+    const created: Array<{ id?: string; params?: unknown }> = [];
+    const env = makeTestEnv(db, {
+      DUES_WORKFLOW: { create: async (opts: { id?: string; params?: unknown }) => { created.push(opts); return { id: opts.id }; } } as unknown as WorkerEnv['DUES_WORKFLOW'],
+    });
+    const early = await maybeStartDuesCycle(env, new Date('2026-11-01T12:00:00Z'), EXTRAS_CONFIG);
+    assert.equal(early.reason, 'not_yet');
+    const first = await maybeStartDuesCycle(env, new Date('2026-12-16T12:00:00Z'), EXTRAS_CONFIG);
+    assert.equal(first.started, true);
+    assert.equal(first.cycleId, 'dues-2027-01-01');
+    assert.deepEqual(created, [{ id: 'dues-2027-01-01', params: { cycleId: 'dues-2027-01-01', dueDate: '2027-01-01' } }]);
+    const second = await maybeStartDuesCycle(env, new Date('2026-12-17T12:00:00Z'), EXTRAS_CONFIG);
+    assert.equal(second.reason, 'already_started');
+    assert.equal(created.length, 1);
+
+    const failing = makeTestEnv(db, {
+      DUES_WORKFLOW: { create: async () => { throw new Error('network blip'); } } as unknown as WorkerEnv['DUES_WORKFLOW'],
+    });
+    raw.exec(`DELETE FROM dues_cycles`);
+    await assert.rejects(() => maybeStartDuesCycle(failing, new Date('2026-12-17T12:00:00Z'), EXTRAS_CONFIG), /network blip/);
+    assert.equal((raw.prepare(`SELECT COUNT(*) AS c FROM dues_cycles`).get() as { c: number }).c, 0, 'claim released for retry');
+    assert.equal(DAILY_CRON, '17 3 * * *');
+  });
+
+  it('sends each active, email-enabled resident one reminder per round, even when a step is retried', async () => {
+    const { db, raw } = createTestD1();
+    seedNeighbors(raw);
+    const { env, sent } = capturingEnv(db);
+    const r1 = await sendDuesReminderRound(env, 'dues-2027-01-01', '2027-01-01', 14, EXTRAS_CONFIG);
+    assert.equal(r1.sent, 3);
+    assert.deepEqual(sent.map((m) => m.to).sort(), ['admin@example.org', 'board.member@example.org', 'digest@example.org']);
+    assert.match(sent[0].subject, /Annual HOA dues due January 1, 2027/);
+    assert.match(sent[0].text, /in 14 days/);
+    assert.match(sent[0].text, /doesn't know your balance/);
+    assert.match(sent[0].text, new RegExp(SITE_CONFIG.officialPortal.accountUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.ok(sent.every((m) => /^<.+\/api\/notifications\/unsubscribe\?token=/.test(m.headers?.['List-Unsubscribe'] || '')));
+
+    const retry = await sendDuesReminderRound(env, 'dues-2027-01-01', '2027-01-01', 14, EXTRAS_CONFIG);
+    assert.equal(retry.sent, 0);
+    assert.equal(retry.alreadySent, 3);
+    assert.equal(sent.length, 3);
+  });
+
+  it('exports the Workflow class, which sleeps until each reminder and skips ones already past', async () => {
+    const mod = await import('../src/index.ts');
+    assert.equal(typeof mod.DuesReminderWorkflow, 'function');
+    const { db, raw } = createTestD1();
+    seedNeighbors(raw);
+    const { env } = capturingEnv(db);
+    const wf = new mod.DuesReminderWorkflow({} as ExecutionContext, env);
+    const calls: string[] = [];
+    const fakeNow = Date.parse('2026-12-25T12:00:00Z'); // after the 14-day reminder, before the 3-day one
+    const step = {
+      do: async (name: string, a: unknown, b?: unknown) => {
+        calls.push(`do:${name}`);
+        const fn = (typeof a === 'function' ? a : b) as () => Promise<unknown>;
+        return name.startsWith('check') ? fakeNow : fn();
+      },
+      sleepUntil: async (name: string) => { calls.push(`sleep:${name}`); },
+    };
+    if (!SITE_CONFIG.duesReminders?.enabled) return;
+    const out = (await wf.run({ payload: { cycleId: 'dues-2027-01-01', dueDate: '2027-01-01' } } as never, step as never)) as { rounds: Array<{ daysBefore: number; skipped?: string }> };
+    const plan = planDuesReminders('2027-01-01', SITE_CONFIG.duesReminders.daysBefore, SITE_CONFIG.duesReminders.sendHourLocal, SITE_CONFIG.timezone);
+    const expectedSkips = plan.filter((p) => fakeNow > p.sendAtMs + 12 * 3600 * 1000).map((p) => p.daysBefore);
+    assert.deepEqual(out.rounds.filter((r) => r.skipped).map((r) => r.daysBefore), expectedSkips);
+    assert.ok(calls.some((c) => c.startsWith('sleep:')));
+  });
+});
+
+class FakeInbound implements InboundEmail {
+  rejected: string | null = null;
+  forwardedTo: string[] = [];
+  forwardHeaders: Headers[] = [];
+  from: string;
+  to: string;
+  headers: Headers;
+  rawSize: number;
+  unverified: string[];
+  constructor(from: string, to: string, headers: Headers, rawSize: number, unverified: string[] = []) {
+    this.from = from;
+    this.to = to;
+    this.headers = headers;
+    this.rawSize = rawSize;
+    this.unverified = unverified;
+  }
+  setReject(reason: string) {
+    this.rejected = reason;
+  }
+  async forward(rcpt: string, headers?: Headers) {
+    if (this.unverified.includes(rcpt)) throw new Error('destination address not verified');
+    this.forwardedTo.push(rcpt);
+    if (headers) this.forwardHeaders.push(headers);
+    return { messageId: 'f' };
+  }
+}
+
+describe('board@ inbox via Email Routing', () => {
+  it('forwards to the live board roster, tells unverified members, refuses loops, strangers and floods, and logs no addresses', async () => {
+    const { db, raw } = createTestD1();
+    seedNeighbors(raw);
+    const { env, sent } = capturingEnv(db, { BOARD_INBOX_ADDRESS: 'board@oakridgecommons.example.org' });
+    const subj = new Headers({ subject: 'Fence question' });
+
+    const ok = new FakeInbound('neighbor@elsewhere.example', 'Board@OakridgeCommons.example.org', subj, 2048, ['board.member@example.org']);
+    const out = await handleBoardInboxEmail(ok, env);
+    assert.equal(out.outcome, 'partial');
+    assert.deepEqual(ok.forwardedTo, ['admin@example.org']);
+    assert.equal(ok.forwardHeaders[0].get(BOARD_INBOX_HEADER), '1');
+    assert.equal(ok.rejected, null);
+    assert.deepEqual(sent.map((m) => m.to), ['board.member@example.org']);
+    assert.match(sent[0].text, /verified in Email Routing/);
+
+    // Offboarding a board member changes who gets mail with no forwarding list to edit
+    raw.exec(`UPDATE residents SET role = 'resident' WHERE id = 'res_board'`);
+    const after = new FakeInbound('neighbor@elsewhere.example', 'board@oakridgecommons.example.org', subj, 100);
+    await handleBoardInboxEmail(after, env);
+    assert.deepEqual(after.forwardedTo, ['admin@example.org']);
+
+    const loop = new FakeInbound('x@elsewhere.example', 'board@oakridgecommons.example.org', new Headers({ [BOARD_INBOX_HEADER]: '1' }), 10);
+    assert.equal((await handleBoardInboxEmail(loop, env)).reason, 'loop');
+    assert.ok(loop.rejected);
+
+    const other = new FakeInbound('x@elsewhere.example', 'treasurer@oakridgecommons.example.org', subj, 10);
+    assert.equal((await handleBoardInboxEmail(other, env)).reason, 'unknown_address');
+
+    const huge = new FakeInbound('x@elsewhere.example', 'board@oakridgecommons.example.org', subj, 20 * 1024 * 1024);
+    assert.equal((await handleBoardInboxEmail(huge, env)).reason, 'too_large');
+
+    let last;
+    for (let i = 0; i < 11; i++) {
+      last = await handleBoardInboxEmail(new FakeInbound('spammer@elsewhere.example', 'board@oakridgecommons.example.org', subj, 10), env);
+    }
+    assert.equal(last?.reason, 'rate_limited');
+
+    const disabled = new FakeInbound('x@elsewhere.example', 'board@oakridgecommons.example.org', subj, 10);
+    assert.equal((await handleBoardInboxEmail(disabled, makeTestEnv(db, { BOARD_INBOX_ADDRESS: '' }))).reason, 'inbox_disabled');
+
+    const logText = JSON.stringify(raw.prepare(`SELECT * FROM board_inbox_log`).all());
+    assert.equal(logText.includes('elsewhere.example'), false, 'sender addresses are stored only as keyed hashes');
+  });
+
+  it('bounces instead of dropping mail when no board member can receive it', async () => {
+    const { db, raw } = createTestD1();
+    seedNeighbors(raw);
+    const { env } = capturingEnv(db, { BOARD_INBOX_ADDRESS: 'board@oakridgecommons.example.org' });
+    const msg = new FakeInbound('n@elsewhere.example', 'board@oakridgecommons.example.org', new Headers(), 10, ['admin@example.org', 'board.member@example.org']);
+    const out = await handleBoardInboxEmail(msg, env);
+    assert.equal(out.outcome, 'rejected');
+    assert.ok(msg.rejected);
   });
 });
 

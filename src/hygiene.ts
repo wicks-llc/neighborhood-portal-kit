@@ -5,6 +5,7 @@ export interface CleanupStats {
   sessionsDeleted: number;
   rateLimitsDeleted: number;
   deliveryLogsDeleted: number;
+  boardInboxLogsDeleted: number;
   durationMs: number;
 }
 
@@ -23,6 +24,8 @@ export async function cleanupDatabase(env: WorkerEnv): Promise<CleanupStats> {
     env.DB.prepare(`DELETE FROM sessions WHERE expires_at < datetime('now')`),
     env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < datetime('now', '-1 day')`),
     env.DB.prepare(`DELETE FROM delivery_log WHERE created_at < datetime('now', '-90 days')`),
+    env.DB.prepare(`DELETE FROM board_inbox_log WHERE received_at < datetime('now', '-90 days')`),
+    env.DB.prepare(`DELETE FROM dues_reminder_sends WHERE created_at < datetime('now', '-400 days')`),
   ]);
 
   return {
@@ -30,6 +33,7 @@ export async function cleanupDatabase(env: WorkerEnv): Promise<CleanupStats> {
     sessionsDeleted: results[1]?.meta?.changes ?? 0,
     rateLimitsDeleted: results[2]?.meta?.changes ?? 0,
     deliveryLogsDeleted: results[3]?.meta?.changes ?? 0,
+    boardInboxLogsDeleted: results[4]?.meta?.changes ?? 0,
     durationMs: Date.now() - startedAt,
   };
 }

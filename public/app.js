@@ -1903,6 +1903,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const p = authState.prefs;
     selectPresetUi(p.preset);
     document.getElementById("pref-email").checked = Boolean(p.emailEnabled);
+    const digestRow = document.getElementById("pref-digest-row");
+    const digestCheck = document.getElementById("pref-digest");
+    if (digestRow) digestRow.hidden = !CFG.digestEnabled;
+    if (digestCheck) digestCheck.checked = Boolean(p.weeklyDigest);
 
     const browserSupportsPush =
       typeof Notification !== "undefined" &&
@@ -1938,6 +1942,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         preset: selectedPreset,
         emailEnabled: document.getElementById("pref-email").checked
       };
+      const digestCheck = document.getElementById("pref-digest");
+      if (CFG.digestEnabled && digestCheck) payload.weeklyDigest = digestCheck.checked;
       await api("/api/notifications/prefs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

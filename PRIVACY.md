@@ -34,7 +34,7 @@ This database is separate from official HOA records. Changing an email, phone nu
 
 ## Retention and third parties
 
-- Sign-in codes expire in 15 minutes; sessions expire after 30 days; delivery logs prune automatically after 90 days via daily cron (`src/hygiene.ts`).
+- Sign-in codes expire in 15 minutes; sessions expire after 30 days; delivery logs and board-inbox logs prune automatically after 90 days via daily cron (`src/hygiene.ts`). The board inbox stores no message bodies and no sender addresses, only a keyed hash, the subject line, size and outcome. Dues reminder send records prune after about 13 months.
 - Delivery providers receive only what is needed to send a message: email providers receive recipient addresses, and browser Web Push services (Apple, Google, Mozilla, Microsoft) receive encrypted push payloads.
 - Weather and map views request public tiles and forecasts from the National Weather Service, Open-Meteo, OpenFreeMap, and Esri without sending resident account data.
 - AI tools may assist with drafting plain-English summaries, translations, or spoken audio from public HOA notices. Every AI-assisted summary is disclosed, and private resident records are never sent to public AI endpoints or model-training feeds.

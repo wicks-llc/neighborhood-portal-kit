@@ -162,6 +162,7 @@ before(async () => {
     target: 'es2022',
     conditions: ['workerd', 'worker', 'browser'],
     mainFields: ['browser', 'module', 'main'],
+    external: ['cloudflare:*'],
   });
   bundledWorker = built.outputFiles[0].text;
 

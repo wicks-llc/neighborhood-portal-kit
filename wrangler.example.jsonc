@@ -16,9 +16,19 @@
       "enabled": true
     }
   },
+  // 17 3 * * *: daily D1 hygiene and dues-reminder Workflow start. 0 14 * * 6: Saturday weekly digest.
+  // Both strings must match DAILY_CRON and DIGEST_CRON in src/scheduled-mail.ts.
   "triggers": {
-    "crons": ["17 3 * * *"]
+    "crons": ["17 3 * * *", "0 14 * * 6"]
   },
+  // Dues reminders sleep inside a Workflow until each send time (sleeping time is not billed).
+  "workflows": [
+    {
+      "name": "oakridge-commons-dues-reminders",
+      "binding": "DUES_WORKFLOW",
+      "class_name": "DuesReminderWorkflow"
+    }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -46,6 +56,9 @@
     "MAIL_FROM_NAME": "Oakridge Commons",
     "VAPID_SUBJECT": "mailto:hello@oakridgecommons.example.org",
     "TIMEZONE": "America/New_York",
-    "ROBOTS_NOINDEX": "true"
+    "ROBOTS_NOINDEX": "true",
+    // Address an Email Routing rule sends to this Worker (Email Routing > Routing rules > Send to a Worker).
+    // Leave empty to refuse all inbound mail.
+    "BOARD_INBOX_ADDRESS": ""
   }
 }
