@@ -14,7 +14,6 @@ Each deployment runs on a single Cloudflare Worker configured via `wrangler.json
 | Scheduled Cron | `triggers.crons` (`17 3 * * *`) | Daily pruning of expired auth tokens, expired sessions, stale rate limits, and 90+ day delivery logs |
 | Edge Cache | `caches.default` | Caches `/api/telemetry` (10 min fresh + 2 hr stale fallback), `/api/updates`, `/podcast.xml`, and range-sliced MP3s |
 | Worker Secrets | `SESSION_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Cookie HMAC signing and RFC 8291 Web Push encryption |
-| Optional Secrets | `RESEND_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Fallback email sender and optional SMS alerts |
 
 ## Quarterly seasonal update
 
@@ -69,8 +68,8 @@ Production traffic and transactional email depend on Cloudflare DNS, Cloudflare 
 3. Verify secret inventory on the Worker (`npx wrangler secret list`):
    - `SESSION_SECRET`: 32+ character hex secret for cookie HMAC verification.
    - `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: P-256 keypair used for browser Web Push (`GET /api/notifications/config` confirms active state without exposing the private key).
-   - Optional `RESEND_API_KEY` and `TWILIO_*` secrets if enabled.
-4. Check `/api/health` after any deployment or domain edit to verify `ok: true`, `db: "ok"`, `pushConfigured`, and `smsConfigured`.
+   - No third-party mail or SMS keys. All email goes through the `EMAIL` binding. If `RESEND_API_KEY` or `TWILIO_*` still appear from an older install, nothing reads them; delete them with `npx wrangler secret delete <NAME>`.
+4. Check `/api/health` after any deployment or domain edit to verify `ok: true`, `db: "ok"`, and `pushConfigured`.
 
 ## D1 backup and recovery drill
 

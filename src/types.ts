@@ -2,10 +2,6 @@ export interface WorkerEnv extends Env {
   SESSION_SECRET?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
-  RESEND_API_KEY?: string;
-  TWILIO_ACCOUNT_SID?: string;
-  TWILIO_AUTH_TOKEN?: string;
-  TWILIO_FROM_NUMBER?: string;
 }
 
 export type ResidentRole = 'resident' | 'board' | 'admin';

@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { app, default as workerEntry } from '../src/index.ts';
 import { SITE_CONFIG } from '../src/generated/site-config.ts';
-import { dispatchUpdateNotifications } from '../src/delivery.ts';
+import { dispatchUpdateNotifications, sendEmail } from '../src/delivery.ts';
 import { cleanupDatabase } from '../src/hygiene.ts';
 import { parseByteRange, serveRangeAsset, sliceReadableStream } from '../src/media.ts';
 import { handleTelemetryRequest } from '../src/telemetry.ts';
@@ -582,6 +582,47 @@ describe('Worker efficiency, caching, health, rate limits & batch CSV import', (
     assert.equal(emailed.includes('admin@example.org'), false);
     const logCount = (raw.prepare(`SELECT COUNT(*) AS cnt FROM delivery_log WHERE update_id = 'upd_comm'`).get() as { cnt: number }).cnt;
     assert.equal(logCount, 3);
+  });
+});
+
+describe('Single Cloudflare mail path (no third-party mail or SMS vendors)', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('never calls an outside mail or SMS API, even when legacy vendor secrets are still set', async () => {
+    const { db } = createTestD1();
+    const outbound: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      outbound.push(String(input instanceof Request ? input.url : input));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    const legacy = {
+      RESEND_API_KEY: 'legacy-resend-key',
+      TWILIO_ACCOUNT_SID: 'AC_legacy',
+      TWILIO_AUTH_TOKEN: 'legacy',
+      TWILIO_FROM_NUMBER: '+15555550100',
+    } as unknown as Partial<WorkerEnv>;
+
+    const failing = makeTestEnv(db, {
+      ...legacy,
+      EMAIL: { send: async () => { throw new Error('destination address is not a verified address'); } } as unknown as SendEmail,
+    });
+    const failed = await sendEmail(failing, { to: 'a@example.org', subject: 's', text: 't', html: '<p>t</p>' });
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.detail, /^Cloudflare Email: /);
+
+    const unbound = makeTestEnv(db, { ...legacy, EMAIL: undefined as unknown as SendEmail });
+    const simulated = await sendEmail(unbound, { to: 'a@example.org', subject: 's', text: 't', html: '<p>t</p>' });
+    assert.equal(simulated.status, 'simulated');
+    assert.deepEqual(outbound, []);
+
+    const env = makeTestEnv(db, legacy);
+    const health = (await (await app.request(`${ORIGIN}/api/health`, {}, env)).json()) as Record<string, unknown>;
+    assert.equal('smsConfigured' in health, false);
+    const cfg = (await (await app.request(`${ORIGIN}/api/notifications/config`, {}, env)).json()) as Record<string, unknown>;
+    assert.equal('smsActive' in cfg, false);
   });
 });
 

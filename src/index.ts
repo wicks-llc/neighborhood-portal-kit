@@ -428,7 +428,6 @@ app.get('/api/health', async (c) => {
       dbLatencyMs,
       site: c.env.SITE_NAME || SITE_CONFIG.name,
       pushConfigured: Boolean(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY),
-      smsConfigured: Boolean(c.env.TWILIO_ACCOUNT_SID && c.env.TWILIO_AUTH_TOKEN && c.env.TWILIO_FROM_NUMBER),
     },
     dbOk ? 200 : 503
   );
@@ -440,7 +439,6 @@ app.get('/api/notifications/config', (c) => {
       vapidPublicKey: c.env.VAPID_PUBLIC_KEY || null,
       pushSupported: Boolean(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY),
       emailSupported: true,
-      smsActive: Boolean(c.env.TWILIO_ACCOUNT_SID && c.env.TWILIO_AUTH_TOKEN && c.env.TWILIO_FROM_NUMBER),
     },
     200,
     { 'Cache-Control': 'public, max-age=300, s-maxage=3600' }
@@ -525,8 +523,6 @@ app.get('/api/auth/me', async (c) => {
       preset: prefs.preset,
       emailEnabled: Boolean(prefs.email_enabled),
       pushEnabled: Boolean(prefs.push_enabled),
-      smsEnabled: Boolean(prefs.sms_enabled),
-      smsPhone: prefs.sms_phone,
       quietStartHour: prefs.quiet_start_hour,
       quietEndHour: prefs.quiet_end_hour,
       pushDeviceCount: counts?.push_cnt || 0,
@@ -1150,8 +1146,6 @@ app.get('/api/notifications/prefs', async (c) => {
     preset: prefs.preset,
     emailEnabled: Boolean(prefs.email_enabled),
     pushEnabled: Boolean(prefs.push_enabled),
-    smsEnabled: Boolean(prefs.sms_enabled),
-    smsPhone: prefs.sms_phone,
     quietStartHour: prefs.quiet_start_hour,
     quietEndHour: prefs.quiet_end_hour,
     pushDeviceCount: countRow?.cnt || 0,
@@ -1167,8 +1161,6 @@ app.patch('/api/notifications/prefs', async (c) => {
     preset: NotificationPreset;
     emailEnabled: boolean;
     pushEnabled: boolean;
-    smsEnabled: boolean;
-    smsPhone: string;
     quietStartHour: number;
     quietEndHour: number;
   }>(c.req);
@@ -1177,10 +1169,6 @@ app.patch('/api/notifications/prefs', async (c) => {
   const preset = body.preset && validPresets.includes(body.preset) ? body.preset : current.preset;
   const emailEnabled = body.emailEnabled !== undefined ? (body.emailEnabled ? 1 : 0) : current.email_enabled;
   const pushEnabled = body.pushEnabled !== undefined ? (body.pushEnabled ? 1 : 0) : current.push_enabled;
-  const smsEnabled = body.smsEnabled !== undefined ? (body.smsEnabled ? 1 : 0) : current.sms_enabled;
-  const rawSmsPhone = typeof body.smsPhone === 'string' ? normalizePhone(body.smsPhone).slice(0, 30) : current.sms_phone;
-  const smsPhone = rawSmsPhone && /^\+1\d{10}$/.test(rawSmsPhone) ? rawSmsPhone : rawSmsPhone === '' ? '' : current.sms_phone;
-  const smsOptedInAt = smsEnabled && smsPhone ? new Date().toISOString() : current.sms_opted_in_at;
   const quietStart =
     typeof body.quietStartHour === 'number' && body.quietStartHour >= 0 && body.quietStartHour <= 23
       ? Math.floor(body.quietStartHour)
@@ -1192,14 +1180,13 @@ app.patch('/api/notifications/prefs', async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE notification_prefs
-     SET preset = ?, email_enabled = ?, push_enabled = ?, sms_enabled = ?, sms_phone = ?,
-         sms_opted_in_at = ?, quiet_start_hour = ?, quiet_end_hour = ?, updated_at = datetime('now')
+     SET preset = ?, email_enabled = ?, push_enabled = ?, quiet_start_hour = ?, quiet_end_hour = ?, updated_at = datetime('now')
      WHERE resident_id = ?`
   )
-    .bind(preset, emailEnabled, pushEnabled, smsEnabled, smsPhone, smsOptedInAt, quietStart, quietEnd, resident.id)
+    .bind(preset, emailEnabled, pushEnabled, quietStart, quietEnd, resident.id)
     .run();
 
-  return c.json({ ok: true, preset, emailEnabled: Boolean(emailEnabled), pushEnabled: Boolean(pushEnabled), smsEnabled: Boolean(smsEnabled) });
+  return c.json({ ok: true, preset, emailEnabled: Boolean(emailEnabled), pushEnabled: Boolean(pushEnabled) });
 });
 
 app.post('/api/notifications/push/subscribe', async (c) => {
@@ -1758,8 +1745,6 @@ app.post('/api/admin/updates/preview', async (c) => {
             COALESCE(p.preset, 'balanced') AS preset,
             COALESCE(p.email_enabled, 1) AS email_enabled,
             COALESCE(p.push_enabled, 0) AS push_enabled,
-            COALESCE(p.sms_enabled, 0) AS sms_enabled,
-            COALESCE(p.sms_phone, '') AS sms_phone,
             (SELECT COUNT(*) FROM push_subscriptions s WHERE s.resident_id = r.id) AS push_devices
      FROM residents r
      LEFT JOIN notification_prefs p ON p.resident_id = r.id
@@ -1769,25 +1754,21 @@ app.post('/api/admin/updates/preview', async (c) => {
     preset: NotificationPreset;
     email_enabled: number;
     push_enabled: number;
-    sms_enabled: number;
-    sms_phone: string;
     push_devices: number;
   }>();
 
   let matchedResidents = 0;
   let emailCount = 0;
   let pushCount = 0;
-  let smsCount = 0;
 
   for (const r of rows.results) {
     if (!shouldDeliverForPreset(r.preset, category)) continue;
     matchedResidents++;
     if (r.email_enabled) emailCount++;
     if (r.push_enabled && r.push_devices > 0) pushCount += r.push_devices;
-    if (r.sms_enabled && r.sms_phone && (category === 'urgent' || r.preset === 'everything')) smsCount++;
   }
 
-  return c.json({ category, matchedResidents, emailCount, pushCount, smsCount });
+  return c.json({ category, matchedResidents, emailCount, pushCount });
 });
 
 app.post('/api/admin/updates', async (c) => {

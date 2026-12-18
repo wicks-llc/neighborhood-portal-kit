@@ -95,7 +95,7 @@ npm run bootstrap:admin -- --local --name "Alex Rivera" --email "alex@example.or
 npm run dev
 ```
 
-Running `npm run setup -- --local-only` compiles `public/` and `src/generated/site-config.ts`, writes a gitignored `wrangler.jsonc`, creates local secrets in `.dev.vars`, and applies D1 migrations locally. Email delivery runs in simulated mode inside `wrangler dev`; live email testing uses Cloudflare Email Sending or an optional `RESEND_API_KEY` secret.
+Running `npm run setup -- --local-only` compiles `public/` and `src/generated/site-config.ts`, writes a gitignored `wrangler.jsonc`, creates local secrets in `.dev.vars`, and applies D1 migrations locally. Email delivery runs in simulated mode inside `wrangler dev`; live email testing uses Cloudflare Email Sending.
 
 ## Guided Cloudflare deploy
 
