@@ -22,4 +22,5 @@ dist/
 *.csv
 *.sql
 !migrations/*.sql
+!packages/*/schema.sql
 backups/
