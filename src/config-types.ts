@@ -146,6 +146,8 @@ export interface SiteConfig {
   branding: {
     logoLight: string;
     logoDark: string;
+    /** Optional spinning part of the logo, cut out as a square sprite (see scripts/build-site.mjs). */
+    logoRotor?: { light: string; dark?: string; centerX: number; centerY: number; radius: number; width: number; height: number };
     appleTouchIcon: string;
     favicon: string;
     podcastCover: string;

@@ -189,7 +189,7 @@ html[data-theme="dark"] img.ico { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.
   gap: 8px 10px;
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
-.brand-logo-wrap { display: inline-flex; align-items: center; }
+.brand-logo-wrap { display: inline-flex; align-items: center; position: relative; }
 .brand-logo { height: 42px; width: auto; display: block; }
 .brand-logo-img { height: 100%; width: auto; display: block; }
 .brand-logo--dark { display: none; }
@@ -1039,7 +1039,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 }
 
 @media (max-width: 860px) {
-  .site-header { position: static; backdrop-filter: none; }
+  .site-header { position: relative; backdrop-filter: none; }
   .main-nav-wrap { order: 3; width: 100%; }
   .main-nav { width: 100%; display: flex; gap: 4px; }
   .nav-tab { flex: 1 1 auto; justify-content: center; min-width: 0; }
@@ -1050,7 +1050,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   .hide-sm { display: none; }
   .show-sm { display: inline; }
   html, body { overflow-x: clip; }
-  .site-header { position: static; backdrop-filter: none; }
+  .site-header { position: relative; backdrop-filter: none; }
   .header-inner { padding: 10px 10px; gap: 9px 6px; }
   .brand-logo { height: 30px; }
   .brand-sub { display: none; }
@@ -1314,3 +1314,23 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 .alerts-on-badge:hover { border-color: var(--link); }
 .alerts-on-check { position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 999px; background: #15803D; border: 1.5px solid var(--paper); }
 @media (max-width: 680px) { .alerts-on-badge { width: 34px; height: 34px; min-height: 34px; } }
+
+/* Spinning windmill rotor over the logo; speed follows live wind (--rotor-dur set from telemetry). */
+.logo-rotor { position: absolute; background-size: 100% 100%; pointer-events: none; animation: logo-rotor-spin var(--rotor-dur, 14s) linear infinite; }
+.logo-rotor--dark { display: none; }
+html[data-theme="dark"] .logo-rotor--light { display: none; }
+html[data-theme="dark"] .logo-rotor--dark { display: block; }
+.brand:hover .logo-rotor { animation-duration: 1.6s; }
+@keyframes logo-rotor-spin { to { transform: rotate(360deg); } }
+
+/* Light weather drifting across the header: snow or rain, only when it's happening now. */
+.header-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.header-inner { position: relative; z-index: 1; }
+.fx-flake { position: absolute; top: -8px; width: var(--fx-size, 4px); height: var(--fx-size, 4px); border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(255, 255, 255, 0.6); animation: fx-fall var(--fx-dur, 7s) linear var(--fx-delay, 0s) infinite; }
+html[data-theme="light"] .fx-flake { background: rgba(120, 160, 205, 0.75); box-shadow: none; }
+.fx-drop { position: absolute; top: -14px; width: 1.5px; height: 11px; border-radius: 1px; background: linear-gradient(rgba(150, 190, 235, 0), rgba(150, 190, 235, 0.7)); animation: fx-fall var(--fx-dur, 1.4s) linear var(--fx-delay, 0s) infinite; }
+@keyframes fx-fall { to { transform: translate3d(var(--fx-drift, 12px), 90px, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .logo-rotor, .brand:hover .logo-rotor { animation: none; }
+  .header-fx { display: none; }
+}

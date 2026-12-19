@@ -2660,8 +2660,40 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   window.addEventListener("hashchange", applyHash);
 
   // Live neighborhood weather & trail telemetry
+  // Header weather: the logo's windmill turns with the real wind, and light snow or rain
+  // drifts across the header only while it's actually falling. Decorative; reduced motion turns it off.
+  function applyHeaderWeather(t) {
+    const mph = t && typeof t.windMph === "number" ? t.windMph : 4;
+    const seconds = Math.max(2.5, Math.min(20, 36 / Math.max(mph, 1.8)));
+    document.documentElement.style.setProperty("--rotor-dur", seconds.toFixed(1) + "s");
+    const fx = document.getElementById("header-fx");
+    if (!fx) return;
+    fx.textContent = "";
+    const sky = (t && t.sky) || "";
+    const kind = /snow/i.test(sky) ? "flake" : (/rain|drizzle|shower/i.test(sky) ? "drop" : "");
+    if (!kind) return;
+    const heavy = /heavy/i.test(sky);
+    const count = kind === "flake" ? (heavy ? 34 : 20) : (heavy ? 40 : 24);
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement("span");
+      el.className = "fx-" + kind;
+      el.style.left = (Math.random() * 100).toFixed(2) + "%";
+      if (kind === "flake") {
+        el.style.setProperty("--fx-size", (2 + Math.random() * 3).toFixed(1) + "px");
+        el.style.setProperty("--fx-dur", (5 + Math.random() * 5).toFixed(2) + "s");
+        el.style.setProperty("--fx-drift", (Math.random() * 30 - 10).toFixed(0) + "px");
+      } else {
+        el.style.setProperty("--fx-dur", (0.9 + Math.random() * 0.7).toFixed(2) + "s");
+        el.style.setProperty("--fx-drift", "-6px");
+      }
+      el.style.setProperty("--fx-delay", (-Math.random() * 10).toFixed(2) + "s");
+      fx.appendChild(el);
+    }
+  }
+
   window.SITE_TELEMETRY.load().then((t) => {
     liveTelemetry = t;
+    applyHeaderWeather(t);
     if (!t || !t.ok) {
       document.getElementById("pulse-wx").textContent = "Live weather offline";
       return;
