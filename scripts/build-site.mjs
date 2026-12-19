@@ -139,6 +139,19 @@ function copyDirRecursive(src, dest) {
   }
 }
 
+
+// Optional spinning logo part (a windmill rotor, a pinwheel...). Coordinates are in the
+// logo image's own pixels; the sprite is a square cut-out centered on (centerX, centerY).
+function logoRotorHtml(branding) {
+  const r = branding && branding.logoRotor;
+  if (!r || !r.light) return '';
+  const pct = (v, total) => `${((v / total) * 100).toFixed(4)}%`;
+  const style = `left:${pct(r.centerX - r.radius, r.width)};top:${pct(r.centerY - r.radius, r.height)};width:${pct(r.radius * 2, r.width)};height:${pct(r.radius * 2, r.height)}`;
+  const dark = r.dark || r.light;
+  return `        <span class="logo-rotor logo-rotor--light" style="${style};background-image:url('${escapeHtml(r.light)}')"></span>\n` +
+    `        <span class="logo-rotor logo-rotor--dark" style="${style};background-image:url('${escapeHtml(dark)}')"></span>\n`;
+}
+
 export function buildSite({ configPath, outDir = '.' } = {}) {
   const resolvedConfig = path.resolve(ROOT, configPath || 'site.config.json');
   if (!fs.existsSync(resolvedConfig)) {
@@ -316,6 +329,9 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     enUi[`${pfx}Title`] = row.title;
     enUi[`${pfx}Desc`] = row.desc;
   });
+  // A site's own tag wording (e.g. "Check the HOA portal") wins over the engine default in English.
+  const customTag = (config.seasonal.fridgeDates || []).find((row) => row.tagLabel)?.tagLabel;
+  if (customTag) enUi.postsInPortal = customTag;
   (config.contacts?.whoToCall || []).forEach((c, i) => {
     enUi[`phoneCol${i}Org`] = c.org;
     enUi[`phoneCol${i}Sub`] = c.sub;
@@ -343,7 +359,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   enUi.footerRightHtml =
     `Official notices &amp; rules: <a href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener">${escapeHtml(config.officialPortal.name)}</a>` +
     (config.podcast?.enabled ? ` &middot; <a href="/podcast.xml">Podcast RSS</a>` : '') +
-    ` &middot; ${escapeHtml(config.contacts.managementShortName)}: <a href="tel:${escapeHtml(config.contacts.managementPhone.replace(/\D/g, ''))}">${escapeHtml(config.contacts.managementPhone)}</a>`;
+    ` &middot; ${config.contacts.managementUrl ? `<a href="${escapeHtml(config.contacts.managementUrl)}" target="_blank" rel="noopener">${escapeHtml(config.contacts.managementShortName)}</a>` : escapeHtml(config.contacts.managementShortName)}: <a href="tel:${escapeHtml(config.contacts.managementPhone.replace(/\D/g, ''))}">${escapeHtml(config.contacts.managementPhone)}</a>`;
 
   const uiStrings = { en: enUi };
   const letterTranslations = {};
@@ -481,7 +497,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       const k = fridgeKeys[idx] || `fridge${idx}`;
       const calCell = row.icsKey
         ? `<button class="cal-btn" type="button" data-ics="${escapeHtml(row.icsKey)}" data-i18n="addToCal">Add to calendar</button>`
-        : `<span class="tba-tag" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Posts in ${config.officialPortal.name}`)}</span>`;
+        : `<a class="tba-tag" href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Check ${config.officialPortal.name}`)}</a>`;
       return (
         `              <tr>\n` +
         `                <th scope="row" class="col-when" data-i18n-html="${k}">${row.whenHtml}</th>\n` +
@@ -672,10 +688,12 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       : '',
     JSON_LD_SCRIPT: buildJsonLdScript(config),
     FAVICON: escapeHtml(config.branding.favicon),
+    FAVICON_SVG_LINK: config.branding.faviconSvg ? `\n<link rel="icon" type="image/svg+xml" href="${escapeHtml(config.branding.faviconSvg)}">` : '',
     APPLE_TOUCH_ICON: escapeHtml(config.branding.appleTouchIcon),
     BRAND_ARIA_LABEL: escapeHtml(`${config.name}, ${config.cityState}`),
     LOGO_LIGHT: escapeHtml(config.branding.logoLight),
     LOGO_DARK: escapeHtml(config.branding.logoDark),
+    LOGO_ROTOR_HTML: logoRotorHtml(config.branding),
     CITY_STATE: escapeHtml(config.cityState),
     LANG_MENU_HTML: langMenuHtml,
     WEATHER_BAR_ARIA: escapeHtml(config.telemetry?.weatherBarAriaLabel || `Live ${config.cityState} weather`),
@@ -733,8 +751,10 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       CITY_FULL: escapeHtml(config.cityFull || config.cityState),
       CITY_STATE: escapeHtml(config.cityState),
       FAVICON_PATH: escapeHtml(config.branding.favicon),
+      FAVICON_SVG_LINK: config.branding.faviconSvg ? `\n<link rel="icon" type="image/svg+xml" href="${escapeHtml(config.branding.faviconSvg)}">` : '',
       LOGO_LIGHT: escapeHtml(config.branding.logoLight),
       LOGO_DARK: escapeHtml(config.branding.logoDark),
+    LOGO_ROTOR_HTML: logoRotorHtml(config.branding),
       PORTAL_NAME: escapeHtml(config.officialPortal.name),
       PORTAL_FEED_URL: escapeHtml(config.officialPortal.feedUrl),
       MAIL_FROM: escapeHtml(config.notifications?.mailFrom || `hello@${printOriginHost}`),

@@ -37,6 +37,8 @@ export interface SpotConfig {
     | 'outdoor_hours'
     | 'trail_wind'
     | 'home_weather';
+  /** Index into geo.ponds (pond_rain spots) or geo.woods (parks_soil_air spots) to light only that polygon. Lets a site give each pond or park its own button. */
+  geoIndex?: number;
 }
 
 export interface FridgeDateConfig {
@@ -144,6 +146,10 @@ export interface SiteConfig {
   branding: {
     logoLight: string;
     logoDark: string;
+    /** Optional vector favicon; browsers that support SVG icons use it over the PNG. */
+    faviconSvg?: string;
+    /** Optional spinning part of the logo, cut out as a square sprite (see scripts/build-site.mjs). */
+    logoRotor?: { light: string; dark?: string; centerX: number; centerY: number; radius: number; width: number; height: number };
     appleTouchIcon: string;
     favicon: string;
     podcastCover: string;
@@ -274,6 +280,8 @@ export interface SiteConfig {
   contacts: {
     managementName: string;
     managementShortName: string;
+    /** Optional website; the footer links the management company's name to it. */
+    managementUrl?: string;
     managementPhone: string;
     managementEmail: string;
     whoToCall: Array<{

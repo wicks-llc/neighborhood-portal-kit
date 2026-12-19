@@ -2117,21 +2117,21 @@ export const SITE_CONFIG: SiteConfig = {
         "whenHtml": "Spring<br>Date TBA",
         "title": "Quarterly Board meeting (Zoom)",
         "desc": "Open to all neighbors. The 2027 date and Zoom link post in CivicHOA; join with your full name or street address.",
-        "tagLabel": "Posts in CivicHOA"
+        "tagLabel": "Check CivicHOA"
       },
       {
         "id": "workday",
         "whenHtml": "Spring / Fall<br>Date TBA",
         "title": "Native Meadow workday",
         "desc": "Volunteer morning meeting at Oakridge Way & Timberline Ln with gloves and trimmers. Watch CivicHOA for the next date.",
-        "tagLabel": "Posts in CivicHOA"
+        "tagLabel": "Check CivicHOA"
       },
       {
         "id": "pavilion",
         "whenHtml": "Summer<br>Date TBA",
         "title": "Oakridge Pavilion gathering",
         "desc": "Annual neighborhood evening beside Cedar Creek Trail. RSVP details post in CivicHOA each spring.",
-        "tagLabel": "Posts in CivicHOA"
+        "tagLabel": "Check CivicHOA"
       }
     ],
     "printTakeaways": [
@@ -2365,7 +2365,7 @@ export const SITE_CONFIG: SiteConfig = {
   },
   "faq": {
     "title": "Everyday Oakridge answers",
-    "noteHtml": "Plain-English neighbor reference summarized from recorded covenants and CivicHOA notices. Official documents and Cedar Valley Management (<a href=\"tel:9375550140\">937-555-0140</a>) always govern.",
+    "noteHtml": "A neighbor wrote these answers from the HOA's recorded rules and its notices in CivicHOA. If anything here differs, the official documents and Cedar Valley Management (<a href=\"tel:9375550140\">937-555-0140</a>) have the final say.",
     "searchPlaceholder": "Search dues, lane snow, fence, solar, West Pond, rentals, hens, scams...",
     "noMatchHtml": "No direct match. Call Cedar Valley Management at <a href=\"tel:9375550140\">937-555-0140</a> or check <a href=\"https://portal.oakridgecommons.example.org/feed\" target=\"_blank\" rel=\"noopener\">portal.oakridgecommons.example.org</a>.",
     "items": [
