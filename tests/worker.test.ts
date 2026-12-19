@@ -9,8 +9,11 @@ import { SITE_CONFIG } from '../src/generated/site-config.ts';
 import { dispatchUpdateNotifications, sendEmail } from '../src/delivery.ts';
 import { cleanupDatabase } from '../src/hygiene.ts';
 import {
+  COMBINED_CRON,
   DAILY_CRON,
   DIGEST_CRON,
+  cronRunsDaily,
+  cronRunsDigest,
   maybeStartDuesCycle,
   nextDueDate,
   planDuesReminders,
@@ -751,6 +754,19 @@ describe('Weekly digest', () => {
 });
 
 describe('Dues reminders (Workflow scheduling)', () => {
+  it('runs both jobs from one cron on the Workers Free plan', () => {
+    const saturday = Date.parse('2026-12-19T14:00:00Z');
+    const friday = Date.parse('2026-12-18T14:00:00Z');
+    assert.equal(COMBINED_CRON, '0 14 * * *');
+    assert.equal(cronRunsDigest(COMBINED_CRON, saturday), true);
+    assert.equal(cronRunsDigest(COMBINED_CRON, friday), false);
+    assert.equal(cronRunsDaily(COMBINED_CRON), true);
+    assert.equal(cronRunsDigest(DIGEST_CRON, friday), true);
+    assert.equal(cronRunsDaily(DIGEST_CRON), false);
+    assert.equal(cronRunsDigest(DAILY_CRON, saturday), false);
+    assert.equal(cronRunsDaily(DAILY_CRON), true);
+  });
+
   it('computes DST-aware local send times and the next recurring due date', () => {
     assert.equal(new Date(zonedTimeToUtcMs('2026-12-18', 9, 'America/Indiana/Indianapolis')).toISOString(), '2026-12-18T14:00:00.000Z');
     assert.equal(new Date(zonedTimeToUtcMs('2026-07-01', 9, 'America/Indiana/Indianapolis')).toISOString(), '2026-07-01T13:00:00.000Z');

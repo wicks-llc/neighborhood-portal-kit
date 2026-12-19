@@ -18,6 +18,8 @@
   },
   // 17 3 * * *: daily D1 hygiene and dues-reminder Workflow start. 0 14 * * 6: Saturday weekly digest.
   // Both strings must match DAILY_CRON and DIGEST_CRON in src/scheduled-mail.ts.
+  // On the Workers Free plan (5 cron triggers per account) use the single "0 14 * * *" (COMBINED_CRON) instead:
+  // it runs the daily work every day and the digest on Saturdays.
   "triggers": {
     "crons": ["17 3 * * *", "0 14 * * 6"]
   },
