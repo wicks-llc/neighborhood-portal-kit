@@ -234,6 +234,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     languages: config.languages || ['en'],
     committees: config.committees || ['Board'],
     officialPortal: config.officialPortal,
+    digestEnabled: Boolean(config.digest?.enabled),
     location: {
       center: config.location.center,
       defaultZoom: config.location.defaultZoom ?? 15.8,

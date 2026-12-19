@@ -2,10 +2,11 @@ export interface WorkerEnv extends Env {
   SESSION_SECRET?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
-  RESEND_API_KEY?: string;
-  TWILIO_ACCOUNT_SID?: string;
-  TWILIO_AUTH_TOKEN?: string;
-  TWILIO_FROM_NUMBER?: string;
+}
+
+export interface DuesWorkflowParams {
+  cycleId: string;
+  dueDate: string;
 }
 
 export type ResidentRole = 'resident' | 'board' | 'admin';
@@ -86,6 +87,7 @@ export interface NotificationPrefsRecord {
   sms_opted_in_at: string | null;
   quiet_start_hour: number;
   quiet_end_hour: number;
+  weekly_digest: number;
   unsubscribe_token: string;
   updated_at: string;
 }

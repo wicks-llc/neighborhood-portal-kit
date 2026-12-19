@@ -80,7 +80,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
 
   let authState = { authenticated: false, resident: null, household: null, prefs: null };
-  let notifConfig = { vapidPublicKey: null, pushSupported: false, smsActive: false };
+  let notifConfig = { vapidPublicKey: null, pushSupported: false };
   let directoryHomes = [];
   let selectedPreset = "balanced";
 
@@ -1886,14 +1886,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const testBtn = document.getElementById("push-test-btn");
     const disableBtn = document.getElementById("push-disable-btn");
     const pushText = document.getElementById("push-status-text");
-    const smsRow = document.getElementById("sms-channel-row");
-    const smsText = document.getElementById("sms-status-text");
     const siteShort = CFG.shortName || "this site";
-
-    if (smsRow) smsRow.hidden = !notifConfig.smsActive;
-    if (notifConfig.smsActive && smsText) {
-      smsText.textContent = "SMS alerts are active. Urgent maintenance and utility texts go to this mobile number (reply STOP anytime).";
-    }
 
     if (!authState.authenticated || !authState.prefs) {
       outBanner.hidden = false;
@@ -1910,10 +1903,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const p = authState.prefs;
     selectPresetUi(p.preset);
     document.getElementById("pref-email").checked = Boolean(p.emailEnabled);
-    const smsCheck = document.getElementById("pref-sms");
-    const smsPhone = document.getElementById("pref-sms-phone");
-    if (smsCheck) smsCheck.checked = Boolean(p.smsEnabled);
-    if (smsPhone) smsPhone.value = p.smsPhone || authState.resident.phone || "";
+    const digestRow = document.getElementById("pref-digest-row");
+    const digestCheck = document.getElementById("pref-digest");
+    if (digestRow) digestRow.hidden = !CFG.digestEnabled;
+    if (digestCheck) digestCheck.checked = Boolean(p.weeklyDigest);
 
     const browserSupportsPush =
       typeof Notification !== "undefined" &&
@@ -1949,12 +1942,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         preset: selectedPreset,
         emailEnabled: document.getElementById("pref-email").checked
       };
-      if (notifConfig.smsActive) {
-        const smsCheck = document.getElementById("pref-sms");
-        const smsPhone = document.getElementById("pref-sms-phone");
-        if (smsCheck) payload.smsEnabled = smsCheck.checked;
-        if (smsPhone) payload.smsPhone = smsPhone.value;
-      }
+      const digestCheck = document.getElementById("pref-digest");
+      if (CFG.digestEnabled && digestCheck) payload.weeklyDigest = digestCheck.checked;
       await api("/api/notifications/prefs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -2284,7 +2273,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         body: JSON.stringify({ category: cat })
       });
       box.textContent =
-        "Matched active neighbors: " + p.matchedResidents + " · Emails: " + p.emailCount + " · Push devices: " + p.pushCount + (notifConfig.smsActive ? " · SMS: " + p.smsCount : "");
+        "Matched active neighbors: " + p.matchedResidents + " · Emails: " + p.emailCount + " · Push devices: " + p.pushCount;
     } catch (_) {}
   }
 

@@ -27,7 +27,11 @@ Guardrails, architecture boundaries, and verification rules for AI agents modify
 | `scripts/build-site.mjs`, `templates/` | Compiles config into `src/generated/site-config.ts`, `public/index.html`, `public/shared/*.js`, `theme.css`, `sw.js`, and isolated `--out-dir` builds |
 | `src/index.ts` | Hono router, security headers, CSRF, auth endpoints, directory, admin routes, `/api/telemetry`, `/podcast.xml`, MP3 range handler, scheduled cron |
 | `src/governance.ts` | RBAC guards, `admin_audit_log` writer, last-admin checks, session revocation, offboarding/restore, privacy overrides, RFC-4180 CSV diff/import |
-| `src/delivery.ts` | Preset/quiet-hours filtering, batched D1 logging, Cloudflare Email Sending + Resend fallback, concurrent Web Push dispatch, Twilio SMS adapter |
+| `packages/magic-link/` | Standalone email sign-in template (code + link, D1 sessions, `send_email`) for other Workers sites; tested by `tests/magic-link.test.ts` |
+| `src/scheduled-mail.ts` | Weekly digest, dues reminder rounds, and the daily cron that starts the dues Workflow (crons must match `wrangler.example.jsonc`) |
+| `src/dues-workflow.ts` | `DuesReminderWorkflow` (Cloudflare Workflows); `tests/stubs/cloudflare-workers.mjs` stands in for it under Node |
+| `src/board-inbox.ts` | Email Routing `email()` handler that forwards board@ mail to the live board roster |
+| `src/delivery.ts` | Preset/quiet-hours filtering, batched D1 logging, Cloudflare Email Sending (the only mail path), concurrent Web Push dispatch |
 | `src/telemetry.ts` | Config-driven edge-cached NWS + Open-Meteo weather/AQI/soil telemetry with stale fallback |
 | `src/media.ts` | Streaming RFC 9110 HTTP 206 byte-range MP3 handler with Edge Cache backing |
 | `src/hygiene.ts` | Daily cron D1 cleanup for expired tokens, expired sessions, stale rate limits, and 90+ day delivery logs |

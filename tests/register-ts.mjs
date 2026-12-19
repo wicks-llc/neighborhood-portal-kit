@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === 'cloudflare:workers') {
+      return nextResolve(new URL('./stubs/cloudflare-workers.mjs', import.meta.url).href, context);
+    }
     if (
       (specifier.startsWith('./') || specifier.startsWith('../')) &&
       !path.extname(specifier) &&
