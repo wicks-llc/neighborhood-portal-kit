@@ -190,7 +190,7 @@ html[data-theme="dark"] img.ico { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .brand-logo-wrap { display: inline-flex; align-items: center; position: relative; }
-.brand-logo { height: 42px; width: auto; display: block; }
+.brand-logo { height: 64px; width: auto; display: block; }
 .brand-logo-img { height: 100%; width: auto; display: block; }
 .brand-logo--dark { display: none; }
 html[data-theme="dark"] .brand-logo--light { display: none; }
@@ -1015,7 +1015,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 
 @media (max-width: 1380px) {
   .brand-sub { display: none; }
-  .brand-logo { height: 38px; }
+  .brand-logo { height: 56px; }
   .header-inner { padding: 9px 16px; gap: 8px 8px; }
   .nav-tab { padding: 6px 9px; font-size: 0.83rem; gap: 5px; }
   .header-actions { gap: 5px; }
@@ -1052,7 +1052,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   html, body { overflow-x: clip; }
   .site-header { position: relative; backdrop-filter: none; }
   .header-inner { padding: 10px 10px; gap: 9px 6px; }
-  .brand-logo { height: 30px; }
+  .brand-logo { height: 44px; }
   .brand-sub { display: none; }
   .header-actions { gap: 5px; margin-left: auto; flex-shrink: 0; }
   .lang-btn { height: 34px; min-height: 34px; padding: 0 8px; font-size: 0.73rem; border-radius: 8px; }
