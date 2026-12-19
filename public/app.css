@@ -1339,7 +1339,7 @@ html[data-theme="dark"] .logo-rotor--dark { display: block; }
 .fx-flake { position: absolute; top: -8px; width: var(--fx-size, 4px); height: var(--fx-size, 4px); border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(255, 255, 255, 0.6); animation: fx-fall var(--fx-dur, 7s) linear var(--fx-delay, 0s) infinite; }
 html[data-theme="light"] .fx-flake { background: rgba(120, 160, 205, 0.75); box-shadow: none; }
 .fx-drop { position: absolute; top: -14px; width: 1.5px; height: 11px; border-radius: 1px; background: linear-gradient(rgba(150, 190, 235, 0), rgba(150, 190, 235, 0.7)); animation: fx-fall var(--fx-dur, 1.4s) linear var(--fx-delay, 0s) infinite; }
-@keyframes fx-fall { to { transform: translate3d(var(--fx-drift, 12px), 90px, 0); } }
+@keyframes fx-fall { to { transform: translate3d(var(--fx-drift, 12px), 155px, 0); } }
 @media (prefers-reduced-motion: reduce) {
   .logo-rotor, .brand:hover .logo-rotor { animation: none; }
   .header-fx { display: none; }
