@@ -148,6 +148,21 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     }
     syncMapBasemap();
   }
+  const themeCycle = document.getElementById("theme-cycle-btn");
+  if (themeCycle) {
+    const order = ["auto", "light", "dark"];
+    const labelFor = (pref) => (document.querySelector('[data-theme-name="' + pref + '"]') || {}).textContent || pref;
+    const sync = () => {
+      const cur = document.documentElement.getAttribute("data-theme-pref") || "auto";
+      themeCycle.querySelector("[data-theme-current]").textContent = labelFor(cur);
+    };
+    themeCycle.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme-pref") || "auto";
+      applyTheme(order[(order.indexOf(cur) + 1) % order.length], true);
+      sync();
+    });
+    sync();
+  }
   document.querySelectorAll("[data-theme-set]").forEach((btn) => {
     btn.addEventListener("click", () => applyTheme(btn.dataset.themeSet, true));
   });
@@ -2702,7 +2717,15 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       }
     };
     document.getElementById("pulse-dot").className = "pulse-dot " + (t.watch.level || "calm");
-    document.getElementById("pulse-wx").textContent = t.tempF + "°F (" + t.sky + ") · " + t.watch.short;
+    // Calm "No ..." notes are useful on a wide screen but just noise on a phone.
+    const wxEl = document.getElementById("pulse-wx");
+    wxEl.textContent = t.tempF + "°F, " + String(t.sky || "").toLowerCase();
+    String(t.watch.short || "").split(" · ").filter(Boolean).forEach((part) => {
+      const sp = document.createElement("span");
+      if (/^No\b/.test(part)) sp.className = "hide-sm";
+      sp.textContent = " · " + part;
+      wxEl.appendChild(sp);
+    });
     setSplitMono(document.getElementById("pulse-wind"), trailPrefix, windParts[0], windParts[1]);
     document.getElementById("pulse-lights").textContent = "Bike lights: " + t.bikeLights;
     setSplitMono(document.getElementById("pulse-soil"), "Soil: ", soilParts[0], soilParts[1]);
