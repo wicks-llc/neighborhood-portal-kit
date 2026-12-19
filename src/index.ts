@@ -42,6 +42,8 @@ import { parseAndGeocodeAddress } from './geocode';
 import { SITE_CONFIG } from './generated/site-config';
 import { cleanupDatabase, opportunisticAuthCleanup } from './hygiene';
 import { serveRangeAsset } from './media';
+import { handleBoardInboxEmail } from './board-inbox';
+import { DAILY_CRON, DIGEST_CRON, maybeStartDuesCycle, runWeeklyDigest } from './scheduled-mail';
 import { handleTelemetryRequest } from './telemetry';
 import {
   MAX_CSV_BYTES,
@@ -523,6 +525,7 @@ app.get('/api/auth/me', async (c) => {
       preset: prefs.preset,
       emailEnabled: Boolean(prefs.email_enabled),
       pushEnabled: Boolean(prefs.push_enabled),
+      weeklyDigest: Boolean(prefs.weekly_digest),
       quietStartHour: prefs.quiet_start_hour,
       quietEndHour: prefs.quiet_end_hour,
       pushDeviceCount: counts?.push_cnt || 0,
@@ -1146,6 +1149,7 @@ app.get('/api/notifications/prefs', async (c) => {
     preset: prefs.preset,
     emailEnabled: Boolean(prefs.email_enabled),
     pushEnabled: Boolean(prefs.push_enabled),
+    weeklyDigest: Boolean(prefs.weekly_digest),
     quietStartHour: prefs.quiet_start_hour,
     quietEndHour: prefs.quiet_end_hour,
     pushDeviceCount: countRow?.cnt || 0,
@@ -1161,6 +1165,7 @@ app.patch('/api/notifications/prefs', async (c) => {
     preset: NotificationPreset;
     emailEnabled: boolean;
     pushEnabled: boolean;
+    weeklyDigest: boolean;
     quietStartHour: number;
     quietEndHour: number;
   }>(c.req);
@@ -1169,6 +1174,7 @@ app.patch('/api/notifications/prefs', async (c) => {
   const preset = body.preset && validPresets.includes(body.preset) ? body.preset : current.preset;
   const emailEnabled = body.emailEnabled !== undefined ? (body.emailEnabled ? 1 : 0) : current.email_enabled;
   const pushEnabled = body.pushEnabled !== undefined ? (body.pushEnabled ? 1 : 0) : current.push_enabled;
+  const weeklyDigest = body.weeklyDigest !== undefined ? (body.weeklyDigest ? 1 : 0) : Number(current.weekly_digest || 0);
   const quietStart =
     typeof body.quietStartHour === 'number' && body.quietStartHour >= 0 && body.quietStartHour <= 23
       ? Math.floor(body.quietStartHour)
@@ -1180,13 +1186,13 @@ app.patch('/api/notifications/prefs', async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE notification_prefs
-     SET preset = ?, email_enabled = ?, push_enabled = ?, quiet_start_hour = ?, quiet_end_hour = ?, updated_at = datetime('now')
+     SET preset = ?, email_enabled = ?, push_enabled = ?, weekly_digest = ?, quiet_start_hour = ?, quiet_end_hour = ?, updated_at = datetime('now')
      WHERE resident_id = ?`
   )
-    .bind(preset, emailEnabled, pushEnabled, quietStart, quietEnd, resident.id)
+    .bind(preset, emailEnabled, pushEnabled, weeklyDigest, quietStart, quietEnd, resident.id)
     .run();
 
-  return c.json({ ok: true, preset, emailEnabled: Boolean(emailEnabled), pushEnabled: Boolean(pushEnabled) });
+  return c.json({ ok: true, preset, emailEnabled: Boolean(emailEnabled), pushEnabled: Boolean(pushEnabled), weeklyDigest: Boolean(weeklyDigest) });
 });
 
 app.post('/api/notifications/push/subscribe', async (c) => {
@@ -2499,10 +2505,34 @@ app.all('*', async (c) => {
 });
 
 export { app };
+export { DuesReminderWorkflow } from './dues-workflow';
+
+function logCronError(event: string, cron: string, err: unknown) {
+  console.error(JSON.stringify({ event, cron, error: err instanceof Error ? err.message : String(err) }));
+}
 
 export default {
   fetch: app.fetch,
+  async email(message: ForwardableEmailMessage, env: WorkerEnv) {
+    const out = await handleBoardInboxEmail(message, env);
+    console.log(JSON.stringify({ event: 'board_inbox', outcome: out.outcome, reason: out.reason, forwarded: out.forwarded, failed: out.failed }));
+  },
   async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
+    if (controller.cron === DIGEST_CRON) {
+      ctx.waitUntil(
+        runWeeklyDigest(env)
+          .then((r) => console.log(JSON.stringify({ event: 'cron_weekly_digest', cron: controller.cron, ...r })))
+          .catch((err) => logCronError('cron_weekly_digest_error', controller.cron, err))
+      );
+      return;
+    }
+    if (controller.cron === DAILY_CRON) {
+      ctx.waitUntil(
+        maybeStartDuesCycle(env)
+          .then((r) => console.log(JSON.stringify({ event: 'cron_dues_cycle', cron: controller.cron, ...r })))
+          .catch((err) => logCronError('cron_dues_cycle_error', controller.cron, err))
+      );
+    }
     const task = cleanupDatabase(env)
       .then((stats) => {
         console.log(JSON.stringify({ event: 'cron_db_cleanup', cron: controller.cron, ...stats }));

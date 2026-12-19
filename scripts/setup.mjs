@@ -111,6 +111,11 @@ function writeWranglerConfig({ name, dbName, databaseId, customDomain, siteConfi
   } else {
     delete parsed.routes;
   }
+  if (Array.isArray(parsed.workflows)) {
+    parsed.workflows = parsed.workflows.map((wf) =>
+      wf.binding === 'DUES_WORKFLOW' ? { ...wf, name: `${name}-dues-reminders` } : wf
+    );
+  }
   parsed.vars = {
     SITE_NAME: siteConfig.name,
     SITE_SHORT_NAME: siteConfig.shortName,
@@ -121,6 +126,7 @@ function writeWranglerConfig({ name, dbName, databaseId, customDomain, siteConfi
     VAPID_SUBJECT: siteConfig.vapidSubject || `mailto:${siteConfig.mailFrom}`,
     TIMEZONE: siteConfig.timezone,
     ROBOTS_NOINDEX: siteConfig.robotsNoindex === false ? 'false' : 'true',
+    BOARD_INBOX_ADDRESS: siteConfig.boardInboxAddress || '',
   };
   const outPath = path.join(ROOT, 'wrangler.jsonc');
   fs.writeFileSync(outPath, JSON.stringify(parsed, null, 2) + '\n');

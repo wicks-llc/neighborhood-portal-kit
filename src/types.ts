@@ -4,6 +4,11 @@ export interface WorkerEnv extends Env {
   VAPID_PRIVATE_KEY?: string;
 }
 
+export interface DuesWorkflowParams {
+  cycleId: string;
+  dueDate: string;
+}
+
 export type ResidentRole = 'resident' | 'board' | 'admin';
 export type LifecycleStatus = 'active' | 'archived';
 export type NotificationPreset = 'essentials' | 'balanced' | 'everything';
@@ -82,6 +87,7 @@ export interface NotificationPrefsRecord {
   sms_opted_in_at: string | null;
   quiet_start_hour: number;
   quiet_end_hour: number;
+  weekly_digest: number;
   unsubscribe_token: string;
   updated_at: string;
 }

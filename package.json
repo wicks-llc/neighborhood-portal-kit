@@ -30,12 +30,13 @@
     "test:unit": "node --import ./tests/register-ts.mjs tests/unit.test.mjs",
     "test:worker": "node --import ./tests/register-ts.mjs --test tests/worker.test.ts",
     "test:governance": "node --test tests/governance.test.mjs",
-    "test": "npm run test:unit && npm run test:worker && npm run test:governance",
+    "test": "npm run test:unit && npm run test:worker && npm run test:magic-link && npm run test:governance",
     "check:security": "node scripts/check-security.mjs",
     "check:a11y": "node scripts/check-a11y.mjs",
     "check": "npm run build && npm run typecheck && npm run lint && npm test && npm run check:security && npm run check:a11y",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "test:magic-link": "node --test tests/magic-link.test.ts"
   },
   "dependencies": {
     "hono": "^5.0.3"
