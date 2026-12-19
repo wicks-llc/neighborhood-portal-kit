@@ -43,7 +43,7 @@ import { SITE_CONFIG } from './generated/site-config';
 import { cleanupDatabase, opportunisticAuthCleanup } from './hygiene';
 import { serveRangeAsset } from './media';
 import { handleBoardInboxEmail } from './board-inbox';
-import { DAILY_CRON, DIGEST_CRON, maybeStartDuesCycle, runWeeklyDigest } from './scheduled-mail';
+import { cronRunsDaily, cronRunsDigest, maybeStartDuesCycle, runWeeklyDigest } from './scheduled-mail';
 import { handleTelemetryRequest } from './telemetry';
 import {
   MAX_CSV_BYTES,
@@ -2518,15 +2518,15 @@ export default {
     console.log(JSON.stringify({ event: 'board_inbox', outcome: out.outcome, reason: out.reason, forwarded: out.forwarded, failed: out.failed }));
   },
   async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext) {
-    if (controller.cron === DIGEST_CRON) {
+    if (cronRunsDigest(controller.cron, controller.scheduledTime)) {
       ctx.waitUntil(
         runWeeklyDigest(env)
           .then((r) => console.log(JSON.stringify({ event: 'cron_weekly_digest', cron: controller.cron, ...r })))
           .catch((err) => logCronError('cron_weekly_digest_error', controller.cron, err))
       );
-      return;
     }
-    if (controller.cron === DAILY_CRON) {
+    if (!cronRunsDaily(controller.cron)) return;
+    {
       ctx.waitUntil(
         maybeStartDuesCycle(env)
           .then((r) => console.log(JSON.stringify({ event: 'cron_dues_cycle', cron: controller.cron, ...r })))

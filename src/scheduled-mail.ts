@@ -8,6 +8,22 @@ import type { UpdateCategory, WorkerEnv } from './types';
 export const DIGEST_CRON = '0 14 * * 6';
 /** Daily maintenance cron: D1 hygiene plus starting the next dues reminder Workflow when it is due. */
 export const DAILY_CRON = '17 3 * * *';
+/**
+ * One cron that does both jobs, for accounts on the Workers Free plan (5 cron triggers per account).
+ * Runs the daily work every day at 14:00 UTC and the weekly digest when that day is a Saturday.
+ */
+export const COMBINED_CRON = '0 14 * * *';
+
+/** True when a cron firing should send the weekly digest. */
+export function cronRunsDigest(cron: string, scheduledTime: number): boolean {
+  if (cron === DIGEST_CRON) return true;
+  return cron === COMBINED_CRON && new Date(scheduledTime).getUTCDay() === 6;
+}
+
+/** True when a cron firing should run daily maintenance and the dues check. */
+export function cronRunsDaily(cron: string): boolean {
+  return cron === DAILY_CRON || cron === COMBINED_CRON;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

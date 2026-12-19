@@ -13,7 +13,7 @@ Each deployment runs on a single Cloudflare Worker configured via `wrangler.json
 | Email Sending | `EMAIL` (`MAIL_FROM`) | Passwordless login codes, access request approvals, update emails, weekly digest, dues reminders |
 | Email Routing | `email()` handler, `BOARD_INBOX_ADDRESS` | Forwards mail for the board address to every active board member and admin |
 | Workflows | `DUES_WORKFLOW` (`DuesReminderWorkflow`) | One instance per dues cycle; sleeps until each reminder and sends it |
-| Scheduled Cron | `triggers.crons` (`17 3 * * *`, `0 14 * * 6`) | Daily: D1 pruning and starting the next dues Workflow. Saturday: weekly digest |
+| Scheduled Cron | `triggers.crons` (`17 3 * * *`, `0 14 * * 6`) | Daily: D1 pruning and starting the next dues Workflow. Saturday: weekly digest. On the Workers Free plan, which allows 5 cron triggers per account, use the single `0 14 * * *` instead: it does the daily work every day and sends the digest on Saturdays |
 | Edge Cache | `caches.default` | Caches `/api/telemetry` (10 min fresh + 2 hr stale fallback), `/api/updates`, `/podcast.xml`, and range-sliced MP3s |
 | Worker Secrets | `SESSION_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Cookie HMAC signing and RFC 8291 Web Push encryption |
 
