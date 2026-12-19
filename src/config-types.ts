@@ -37,6 +37,8 @@ export interface SpotConfig {
     | 'outdoor_hours'
     | 'trail_wind'
     | 'home_weather';
+  /** Index into geo.ponds (pond_rain spots) or geo.woods (parks_soil_air spots) to light only that polygon. Lets a site give each pond or park its own button. */
+  geoIndex?: number;
 }
 
 export interface FridgeDateConfig {
@@ -144,6 +146,10 @@ export interface SiteConfig {
   branding: {
     logoLight: string;
     logoDark: string;
+    /** Optional vector favicon; browsers that support SVG icons use it over the PNG. */
+    faviconSvg?: string;
+    /** Optional spinning part of the logo, cut out as a square sprite (see scripts/build-site.mjs). */
+    logoRotor?: { light: string; dark?: string; centerX: number; centerY: number; radius: number; width: number; height: number };
     appleTouchIcon: string;
     favicon: string;
     podcastCover: string;
@@ -193,6 +199,31 @@ export interface SiteConfig {
     freezeWatchTempF: number;
     weatherBarAriaLabel: string;
     weatherLoadingLabel: string;
+  };
+  /** Inbound board address routed to this Worker by Email Routing (written to BOARD_INBOX_ADDRESS by setup). */
+  boardInboxAddress?: string;
+  /** Opt-in weekly email summary of the past week's updates (sent by the DIGEST_CRON trigger). */
+  digest?: {
+    enabled: boolean;
+  };
+  /**
+   * Neighbor-run dues reminders, scheduled by a Cloudflare Workflow. They point to the official
+   * portal for balances and payment; the site never holds dues amounts owed or payment details.
+   */
+  duesReminders?: {
+    enabled: boolean;
+    /** Plain-text name used in the subject, e.g. "Annual HOA dues". */
+    label: string;
+    /** Recurring due date as MM-DD, e.g. "01-01". */
+    dueMonthDay: string;
+    /** Days before the due date to email, e.g. [14, 3]. */
+    daysBefore: number[];
+    /** Local hour (site timezone) the reminders go out. */
+    sendHourLocal: number;
+    /** Plain-text note in the body, e.g. how to pay without the card fee. */
+    note: string;
+    /** Where to check a balance or pay. Defaults to officialPortal.accountUrl. */
+    payUrl?: string;
   };
   notifications: {
     quietStartHour: number;
@@ -249,6 +280,8 @@ export interface SiteConfig {
   contacts: {
     managementName: string;
     managementShortName: string;
+    /** Optional website; the footer links the management company's name to it. */
+    managementUrl?: string;
     managementPhone: string;
     managementEmail: string;
     whoToCall: Array<{

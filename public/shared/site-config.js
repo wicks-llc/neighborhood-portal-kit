@@ -26,6 +26,7 @@ window.SITE_CONFIG = {
     "formsUrl": "https://portal.oakridgecommons.example.org/forms",
     "resourcesUrl": "https://portal.oakridgecommons.example.org/resources"
   },
+  "digestEnabled": true,
   "location": {
     "center": [
       39.7438,

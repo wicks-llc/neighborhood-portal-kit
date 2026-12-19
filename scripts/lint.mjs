@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -194,6 +195,29 @@ if (!hdrCsp || !wrkCsp || hdrCsp !== wrkCsp) {
 }
 if (!/Cache-Control.*no-store/i.test(workerTxt)) {
   fail(`src/index.ts must preserve Cache-Control: no-store on private API routes`);
+}
+
+// 7. _headers must only reference assets that ship in public/ (catches leftovers from private deployments)
+for (const line of headersTxt.split('\n')) {
+  const route = line.trim();
+  if (!route.startsWith('/') || route.includes('*') || route === '/' || route === '/privacy') continue;
+  if (!fs.existsSync(path.join(ROOT, 'public', route))) {
+    fail(`public/_headers references ${route}, which does not exist in public/`);
+  }
+}
+
+// 8. Vendored MapLibre bundle must match the version and hashes recorded by `npm run vendor:maplibre`
+const vendoredMaplibre = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).vendored?.['maplibre-gl'];
+if (!vendoredMaplibre?.version || !vendoredMaplibre?.sha256) {
+  fail('package.json "vendored.maplibre-gl" is missing (run npm run vendor:maplibre)');
+} else {
+  for (const [f, expected] of Object.entries(vendoredMaplibre.sha256)) {
+    const vendored = path.join(ROOT, 'public', 'shared', f);
+    const actual = fs.existsSync(vendored) ? createHash('sha256').update(fs.readFileSync(vendored)).digest('hex') : '';
+    if (actual !== expected) {
+      fail(`public/shared/${f} does not match maplibre-gl ${vendoredMaplibre.version} (run npm run vendor:maplibre)`);
+    }
+  }
 }
 
 if (errors.length > 0) {

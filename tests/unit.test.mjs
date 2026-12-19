@@ -1,34 +1,20 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseAndGeocodeWithConfig } from '../scripts/lib/geocode.mjs';
 import { generateSessionSecret, generateVapidKeys } from '../scripts/vapid.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
+// Load Worker sources directly: Node strips TypeScript types natively and
+// tests/register-ts.mjs resolves the extensionless relative imports.
 function loadTsModules() {
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hoa-ts-test-'));
-  const files = ['config-types.ts', 'crypto.ts', 'delivery.ts', 'geocode.ts', 'types.ts', 'webpush.ts', 'generated/site-config.ts'];
-  for (const rel of files) {
-    const srcPath = path.join(ROOT, 'src', rel);
-    const code = fs.readFileSync(srcPath, 'utf8');
-    // Rewrite relative extensionless imports to .mjs for Node ESM
-    const fixed = code.replace(/(from\s+['"])(\.[^'"]+)(['"])/g, (_, a, b, c) => `${a}${b.endsWith('.js') ? b : `${b}.mjs`}${c}`);
-    const transpiled = ts.transpileModule(fixed, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-    });
-    const outFile = path.join(outDir, rel.replace(/\.ts$/, '.mjs'));
-    fs.mkdirSync(path.dirname(outFile), { recursive: true });
-    fs.writeFileSync(outFile, transpiled.outputText);
-  }
   return {
-    outDir,
-    cleanup: () => fs.rmSync(outDir, { recursive: true, force: true }),
+    outDir: path.join(ROOT, 'src'),
+    cleanup: () => {},
   };
 }
 
@@ -63,7 +49,7 @@ test('Shared geocoder places configured streets deterministically and matches Ty
 
   const compiled = loadTsModules();
   try {
-    const geoMod = await import(path.join(compiled.outDir, 'geocode.mjs'));
+    const geoMod = await import(pathToFileURL(path.join(compiled.outDir, 'geocode.ts')).href);
     const tsRes = geoMod.parseAndGeocodeAddress('140 Oakridge Way, Cedarville, OH');
     assert.deepEqual(tsRes, mjsRes);
 
@@ -78,8 +64,8 @@ test('Shared geocoder places configured streets deterministically and matches Ty
 test('Crypto, delivery preset, quiet hours, and email templates use configured neighborhood', async () => {
   const compiled = loadTsModules();
   try {
-    const cryptoMod = await import(path.join(compiled.outDir, 'crypto.mjs'));
-    const delivMod = await import(path.join(compiled.outDir, 'delivery.mjs'));
+    const cryptoMod = await import(pathToFileURL(path.join(compiled.outDir, 'crypto.ts')).href);
+    const delivMod = await import(pathToFileURL(path.join(compiled.outDir, 'delivery.ts')).href);
     const siteCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'site.config.json'), 'utf8'));
 
     assert.equal(cryptoMod.timingSafeEqual('abc123', 'abc123'), true);

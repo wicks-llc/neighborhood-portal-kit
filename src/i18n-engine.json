@@ -1,9 +1,33 @@
 {
   "langMeta": {
-    "en": { "code": "en", "htmlLang": "en", "short": "EN", "native": "English", "announce": "Language set to English." },
-    "es": { "code": "es", "htmlLang": "es", "short": "ES", "native": "Español", "announce": "Idioma cambiado a español." },
-    "zh": { "code": "zh", "htmlLang": "zh-Hans", "short": "中文", "native": "中文", "announce": "语言已切换为简体中文。" },
-    "hi": { "code": "hi", "htmlLang": "hi", "short": "हिन्दी", "native": "हिन्दी", "announce": "भाषा हिन्दी में बदल दी गई है।" }
+    "en": {
+      "code": "en",
+      "htmlLang": "en",
+      "short": "EN",
+      "native": "English",
+      "announce": "Language set to English."
+    },
+    "es": {
+      "code": "es",
+      "htmlLang": "es",
+      "short": "ES",
+      "native": "Español",
+      "announce": "Idioma cambiado a español."
+    },
+    "zh": {
+      "code": "zh",
+      "htmlLang": "zh-Hans",
+      "short": "中文",
+      "native": "中文",
+      "announce": "语言已切换为简体中文。"
+    },
+    "hi": {
+      "code": "hi",
+      "htmlLang": "hi",
+      "short": "हिन्दी",
+      "native": "हिन्दी",
+      "announce": "भाषा हिन्दी में बदल दी गई है।"
+    }
   },
   "ui": {
     "en": {
@@ -33,14 +57,14 @@
       "copyRss": "Copy RSS",
       "copyRssFeed": "Copy RSS feed",
       "rssCopied": "RSS copied",
-      "alertsTeaserTitle": "Get alerts at your own pace",
-      "alertsTeaserBody": "Choose desktop alerts, email, or just urgent snow and dues reminders. Non-urgent alerts stay silent {{quietHoursLabel}}.",
-      "alertsTeaserBtn": "Set your alert pace",
+      "alertsTeaserTitle": "Neighborhood alerts",
+      "alertsTeaserBody": "Snow, dues and updates by email or desktop. Quiet {{quietHoursLabel}}.",
+      "alertsTeaserBtn": "Set up",
       "datesTitle": "Dates for the fridge",
       "pdfLink": "1-page PDF ↗",
       "addToCal": "Add to calendar",
       "addedToCal": "Added",
-      "postsInPortal": "Posts in {{portalName}}",
+      "postsInPortal": "Check {{portalName}}",
       "whoToCallTitle": "Who to call",
       "searchAnswersLink": "Search answers →",
       "mapPublicBtn": "Public map",
@@ -77,9 +101,10 @@
       "channelEmailTitle": "Email updates",
       "channelEmailDesc": "Clean plain-English summaries with one-click unsubscribe in every message.",
       "emailActiveLabel": "Email active",
-      "channelSmsTitle": "Text messages (SMS)",
-      "channelSmsDesc": "Save your mobile number for urgent maintenance and utility texts. Activates automatically once the Board turns on SMS.",
-      "smsOptInLabel": "Opt in to texts",
+      "mapHelpCtrlScroll": "Use Ctrl + scroll to zoom the map",
+      "mapHelpCmdScroll": "Use ⌘ + scroll to zoom the map",
+      "mapHelpTwoFingers": "Use two fingers to move the map",
+      "weeklyDigestLabel": "Weekly digest (Saturdays)",
       "savePrefsBtn": "Save alert preferences",
       "podcastCardTitle": "Listen in your podcast app",
       "podcastCardDesc": "Prefer audio on a walk? Subscribe once and new seasonal {{shortName}} briefings appear automatically in Apple Podcasts, Pocket Casts, Overcast, or YouTube Music.",
@@ -104,7 +129,9 @@
       "installInstalled": "Installed on this device",
       "installAppBtn": "Install on phone",
       "installStepsBtn": "See 3-step guide",
-      "installModalTitle": "Add {{shortName}} to your Home Screen"
+      "installModalTitle": "Add {{shortName}} to your Home Screen",
+      "themeLabel": "Theme",
+      "alertsOnLabel": "Alerts are on. Change alert settings"
     },
     "es": {
       "pageTitle": "{{siteName}} · {{cityState}}",
@@ -133,14 +160,14 @@
       "copyRss": "Copiar RSS",
       "copyRssFeed": "Copiar enlace RSS",
       "rssCopied": "RSS copiado",
-      "alertsTeaserTitle": "Recibe alertas a tu ritmo",
-      "alertsTeaserBody": "Elige avisos en tu dispositivo, correo electrónico o solo alertas urgentes de nieve y cuotas. Los avisos no urgentes se silencian de {{quietHoursLabel}}.",
-      "alertsTeaserBtn": "Configurar tus alertas",
+      "alertsTeaserTitle": "Alertas del vecindario",
+      "alertsTeaserBody": "Nieve, cuotas y novedades por correo o escritorio. Silencio de {{quietHoursLabel}}.",
+      "alertsTeaserBtn": "Configurar",
       "datesTitle": "Fechas para el refrigerador",
       "pdfLink": "PDF de 1 página ↗",
       "addToCal": "Agregar al calendario",
       "addedToCal": "Agregado",
-      "postsInPortal": "Se publica en {{portalName}}",
+      "postsInPortal": "Revisa {{portalName}}",
       "whoToCallTitle": "A quién llamar",
       "searchAnswersLink": "Buscar preguntas →",
       "mapPublicBtn": "Mapa público",
@@ -177,9 +204,10 @@
       "channelEmailTitle": "Actualizaciones por correo",
       "channelEmailDesc": "Resúmenes claros con enlace para cancelar la suscripción en un solo clic.",
       "emailActiveLabel": "Correo activo",
-      "channelSmsTitle": "Mensajes de texto (SMS)",
-      "channelSmsDesc": "Guarda tu celular para textos urgentes de mantenimiento y servicios. Se activa automáticamente cuando la Junta habilite SMS.",
-      "smsOptInLabel": "Aceptar textos SMS",
+      "mapHelpCtrlScroll": "Usa Ctrl + desplazamiento para acercar el mapa",
+      "mapHelpCmdScroll": "Usa ⌘ + desplazamiento para acercar el mapa",
+      "mapHelpTwoFingers": "Usa dos dedos para mover el mapa",
+      "weeklyDigestLabel": "Resumen semanal (sábados)",
       "savePrefsBtn": "Guardar preferencias",
       "podcastCardTitle": "Escúchalo en tu app de podcasts",
       "podcastCardDesc": "¿Prefieres escucharlo caminando? Suscríbete una vez y los nuevos resúmenes de {{shortName}} aparecerán en Apple Podcasts, Pocket Casts, Overcast o YouTube Music.",
@@ -204,7 +232,9 @@
       "installInstalled": "Instalada en este dispositivo",
       "installAppBtn": "Instalar en el teléfono",
       "installStepsBtn": "Ver guía en 3 pasos",
-      "installModalTitle": "Añade {{shortName}} a tu pantalla de inicio"
+      "installModalTitle": "Añade {{shortName}} a tu pantalla de inicio",
+      "themeLabel": "Tema",
+      "alertsOnLabel": "Las alertas están activadas. Cambiar alertas"
     },
     "zh": {
       "pageTitle": "{{siteName}} 社区指南 · {{cityState}}",
@@ -233,14 +263,14 @@
       "copyRss": "复制 RSS",
       "copyRssFeed": "复制 RSS 订阅源",
       "rssCopied": "已复制 RSS",
-      "alertsTeaserTitle": "按您的节奏接收通知",
-      "alertsTeaserBody": "自由选择桌面推送、电子邮件，或仅接收除雪与物业费紧急提醒。非紧急推送通知在 {{quietHoursLabel}} 保持静音。",
-      "alertsTeaserBtn": "设置通知频率",
+      "alertsTeaserTitle": "社区通知",
+      "alertsTeaserBody": "除雪、物业费与社区动态，可通过邮件或桌面接收。{{quietHoursLabel}} 静音。",
+      "alertsTeaserBtn": "设置",
       "datesTitle": "冰箱贴重要日期",
       "pdfLink": "单页 PDF ↗",
       "addToCal": "加入日历",
       "addedToCal": "已添加",
-      "postsInPortal": "发布于 {{portalName}}",
+      "postsInPortal": "请查看 {{portalName}}",
       "whoToCallTitle": "常用联系电话",
       "searchAnswersLink": "搜索问答 →",
       "mapPublicBtn": "公共地图",
@@ -277,9 +307,10 @@
       "channelEmailTitle": "电子邮件更新",
       "channelEmailDesc": "简明易懂的邮件摘要，每封底部均附一键退订链接。",
       "emailActiveLabel": "邮件已启用",
-      "channelSmsTitle": "手机短信（SMS）",
-      "channelSmsDesc": "预留手机号以接收紧急维护与公用设施短信；待董事会启用 SMS 后自动生效。",
-      "smsOptInLabel": "同意接收短信",
+      "mapHelpCtrlScroll": "按住 Ctrl 并滚动以缩放地图",
+      "mapHelpCmdScroll": "按住 ⌘ 并滚动以缩放地图",
+      "mapHelpTwoFingers": "用两根手指移动地图",
+      "weeklyDigestLabel": "每周摘要（周六）",
       "savePrefsBtn": "保存通知偏好",
       "podcastCardTitle": "在播客应用中收听",
       "podcastCardDesc": "散步时更喜欢听音频？订阅一次，每季 {{shortName}} 语音简报将自动更新至 Apple Podcasts、Pocket Casts、Overcast 或 YouTube Music。",
@@ -304,7 +335,9 @@
       "installInstalled": "已安装在此设备",
       "installAppBtn": "安装到手机",
       "installStepsBtn": "查看 3 步指南",
-      "installModalTitle": "将 {{shortName}} 添加到主屏幕"
+      "installModalTitle": "将 {{shortName}} 添加到主屏幕",
+      "themeLabel": "主题",
+      "alertsOnLabel": "通知已开启。更改通知设置"
     },
     "hi": {
       "pageTitle": "{{siteName}} · {{cityState}}",
@@ -333,9 +366,9 @@
       "copyRss": "RSS कॉपी करें",
       "copyRssFeed": "RSS फ़ीड कॉपी करें",
       "rssCopied": "RSS कॉपी हो गया",
-      "alertsTeaserTitle": "अपनी पसंद की गति से अलर्ट पाएँ",
-      "alertsTeaserBody": "डेस्कटॉप अलर्ट, ईमेल, या केवल ज़रूरी बर्फ़ व शुल्क रिमाइंडर चुनें। गैर-ज़रूरी अलर्ट {{quietHoursLabel}} मौन रहते हैं।",
-      "alertsTeaserBtn": "अलर्ट सेटिंग बदलें",
+      "alertsTeaserTitle": "मोहल्ले के अलर्ट",
+      "alertsTeaserBody": "बर्फ़, शुल्क और अपडेट ईमेल या डेस्कटॉप पर। {{quietHoursLabel}} शांत।",
+      "alertsTeaserBtn": "सेट करें",
       "datesTitle": "फ्रिज के लिए प्रमुख तारीख़ें",
       "pdfLink": "1-पेज PDF ↗",
       "addToCal": "कैलेंडर में जोड़ें",
@@ -377,9 +410,10 @@
       "channelEmailTitle": "ईमेल अपडेट",
       "channelEmailDesc": "साफ़ और सरल सारांश, हर संदेश में एक-क्लिक अनसब्सक्राइब के साथ।",
       "emailActiveLabel": "ईमेल सक्रिय",
-      "channelSmsTitle": "टेक्स्ट संदेश (SMS)",
-      "channelSmsDesc": "ज़रूरी रखरखाव और उपयोगिता टेक्स्ट के लिए मोबाइल नंबर सहेजें। बोर्ड द्वारा SMS चालू करते ही स्वतः सक्रिय होगा।",
-      "smsOptInLabel": "टेक्स्ट स्वीकार करें",
+      "mapHelpCtrlScroll": "मैप ज़ूम करने के लिए Ctrl + स्क्रॉल करें",
+      "mapHelpCmdScroll": "मैप ज़ूम करने के लिए ⌘ + स्क्रॉल करें",
+      "mapHelpTwoFingers": "मैप हिलाने के लिए दो उंगलियों का इस्तेमाल करें",
+      "weeklyDigestLabel": "साप्ताहिक सारांश (शनिवार)",
       "savePrefsBtn": "अलर्ट प्राथमिकताएँ सहेजें",
       "podcastCardTitle": "पॉडकास्ट ऐप में सुनें",
       "podcastCardDesc": "टहलते समय सुनना पसंद है? एक बार सब्सक्राइब करें और नए {{shortName}} ऑडियो अपडेट Apple Podcasts, Pocket Casts, Overcast या YouTube Music में अपने आप आएँगे।",
@@ -404,7 +438,9 @@
       "installInstalled": "इस डिवाइस पर इंस्टॉल है",
       "installAppBtn": "फ़ोन पर इंस्टॉल करें",
       "installStepsBtn": "3-स्टेप गाइड देखें",
-      "installModalTitle": "{{shortName}} को होम स्क्रीन पर जोड़ें"
+      "installModalTitle": "{{shortName}} को होम स्क्रीन पर जोड़ें",
+      "themeLabel": "थीम",
+      "alertsOnLabel": "अलर्ट चालू हैं। अलर्ट सेटिंग बदलें"
     }
   }
 }

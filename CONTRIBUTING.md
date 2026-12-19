@@ -8,7 +8,7 @@ Never commit real resident names, street addresses, email addresses, phone numbe
 
 ## Local development flow
 
-1. Run `npm install` to install Wrangler, TypeScript, MapLibre GL, and `axe-core`.
+1. Run `npm install` to install Wrangler, TypeScript, and `axe-core` (MapLibre GL is vendored in `public/shared/`).
 2. Edit templates under `templates/`, shared config in [site.config.json](site.config.json), Worker handlers under `src/`, or build tooling under `scripts/`.
 3. Run `npm run build` whenever you change [site.config.json](site.config.json), `src/i18n-engine.json`, or files under `templates/` so generated artifacts under `src/generated/` and `public/` stay in sync.
 4. Run `npm run types` after updating bindings or environment variables in [wrangler.example.jsonc](wrangler.example.jsonc).

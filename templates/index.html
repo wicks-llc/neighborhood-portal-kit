@@ -14,7 +14,7 @@
 <link rel="describedby" type="text/markdown" href="/llms.txt">
 {{PODCAST_LINK_TAG}}
 {{JSON_LD_SCRIPT}}
-<link rel="icon" type="image/png" href="{{FAVICON}}">
+<link rel="icon" type="image/png" href="{{FAVICON}}">{{FAVICON_SVG_LINK}}
 <link rel="apple-touch-icon" href="{{APPLE_TOUCH_ICON}}">
 <link rel="stylesheet" href="/shared/fonts.css?v={{CACHE_BUST}}">
 <link rel="stylesheet" href="/app.css?v={{CACHE_BUST}}">
@@ -58,12 +58,13 @@
 </svg>
 
 <header class="site-header" id="site-header">
+  <div class="header-fx" id="header-fx" aria-hidden="true"></div>
   <div class="header-inner">
     <a class="brand" href="#season" data-nav="season" aria-label="{{BRAND_ARIA_LABEL}}">
       <span class="brand-logo-wrap">
         <img class="brand-logo brand-logo--light" src="{{LOGO_LIGHT}}" alt="">
         <img class="brand-logo brand-logo--dark" src="{{LOGO_DARK}}" alt="">
-      </span>
+{{LOGO_ROTOR_HTML}}      </span>
       <span class="brand-sub">{{CITY_STATE}}</span>
     </a>
 
@@ -96,14 +97,10 @@
 
     <div class="header-actions">
 {{LANG_MENU_HTML}}
-      <div class="theme-switch" role="group" aria-label="Color theme">
-        <button class="theme-btn" type="button" data-theme-set="auto" aria-pressed="true" data-i18n="themeAuto">Auto</button>
-        <button class="theme-btn" type="button" data-theme-set="light" aria-pressed="false" data-i18n="themeLight">Light</button>
-        <button class="theme-btn" type="button" data-theme-set="dark" aria-pressed="false" data-i18n="themeDark">Dark</button>
-      </div>
-      <button class="btn-ghost" type="button" id="print-sheet-btn">
-        <img class="ico ico--sm" src="/assets/icons/print.webp" width="16" height="16" decoding="async" alt="" aria-hidden="true">
-        <span data-i18n="printSheet">Print sheet</span>
+      <button class="alerts-on-badge" type="button" id="alerts-on-badge" data-nav="alerts" hidden>
+        <img class="ico ico--sm" src="/assets/icons/bell.webp" width="16" height="16" decoding="async" alt="" aria-hidden="true">
+        <span class="alerts-on-check" aria-hidden="true"></span>
+        <span class="sr-only" data-i18n="alertsOnLabel">Alerts are on. Change alert settings</span>
       </button>
       <button class="btn-portal" type="button" id="auth-btn">
         <span class="auth-dot" id="auth-dot" hidden></span>
@@ -180,11 +177,11 @@
 
       <aside class="rail-stack" aria-label="Quick dates and neighborhood contacts">
         <section class="alerts-teaser">
-          <h2 class="alerts-teaser-h"><img class="ico ico--md" src="/assets/icons/bell.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="alertsTeaserTitle">Get alerts at your own pace</span></h2>
-          <p data-i18n="alertsTeaserBody">{{ALERTS_TEASER_BODY}}</p>
-          <div>
-            <button class="btn-portal" type="button" data-nav="alerts" data-i18n="alertsTeaserBtn">Set your alert pace</button>
+          <div class="alerts-teaser-text">
+            <h2 class="alerts-teaser-h"><img class="ico ico--md" src="/assets/icons/bell.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="alertsTeaserTitle">Neighborhood alerts</span></h2>
+            <p data-i18n="alertsTeaserBody">{{ALERTS_TEASER_BODY}}</p>
           </div>
+          <button class="btn-portal" type="button" data-nav="alerts" data-i18n="alertsTeaserBtn">Set up</button>
         </section>
 
         <section class="card card--tight">
@@ -241,10 +238,10 @@
           <span id="dir-banner-text">Private resident directory. Tap any home pin on the map or search neighbors on the right.</span>
         </div>
         <div class="dir-preview-banner" id="map-status-banner" role="status" aria-live="polite" hidden></div>
-        <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
         <div class="map-pills" id="public-pills" role="group" aria-label="Neighborhood locations">
 {{MAP_PILLS_HTML}}
         </div>
+        <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
       </div>
 
       <aside class="map-detail" aria-label="Selected location or neighbor details">
@@ -383,25 +380,15 @@
               <h3 data-i18n="channelEmailTitle">Email updates</h3>
               <p data-i18n="channelEmailDesc">Clean plain-English summaries with one-click unsubscribe in every message.</p>
             </div>
-            <div class="channel-actions">
+            <div class="channel-actions" style="flex-direction:column;align-items:flex-end;gap:8px;">
               <label class="toggle-label">
                 <input type="checkbox" id="pref-email" checked>
                 <span data-i18n="emailActiveLabel">Email active</span>
               </label>
-            </div>
-          </div>
-
-          <div class="channel-row" id="sms-channel-row" hidden>
-            <div class="channel-info">
-              <h3 data-i18n="channelSmsTitle">Text messages (SMS)</h3>
-              <p id="sms-status-text" data-i18n="channelSmsDesc">Save your mobile number for urgent maintenance and utility texts. Activates automatically once the Board turns on SMS.</p>
-            </div>
-            <div class="channel-actions" style="flex-direction:column;align-items:flex-end;gap:8px;">
-              <label class="toggle-label">
-                <input type="checkbox" id="pref-sms">
-                <span data-i18n="smsOptInLabel">Opt in to texts</span>
+              <label class="toggle-label" id="pref-digest-row" hidden>
+                <input type="checkbox" id="pref-digest">
+                <span data-i18n="weeklyDigestLabel">Weekly digest (Saturdays)</span>
               </label>
-              <input class="field-input" type="tel" id="pref-sms-phone" aria-label="Mobile number for urgent SMS alerts" placeholder="(555) 555-0199" style="width:185px;padding:7px 10px;">
             </div>
           </div>
         </div>
@@ -653,7 +640,8 @@
 
 <footer class="site-footer" id="site-footer">
   <span data-i18n="footerLeft">{{FOOTER_LEFT}}</span>
-  <span class="footer-right-links"><span data-i18n-html="footerRightHtml">{{FOOTER_RIGHT_HTML}}</span> &middot; <a href="/privacy" data-i18n="footerPrivacyLink">Privacy</a> &middot; <button type="button" class="footer-link-btn" data-open-install data-i18n="footerInstallBtn">Add to Home Screen</button></span>
+  <span class="footer-right-links"><span data-i18n-html="footerRightHtml">{{FOOTER_RIGHT_HTML}}</span> &middot; <a href="/privacy" data-i18n="footerPrivacyLink">Privacy</a> &middot; <button type="button" class="footer-link-btn" data-open-install data-i18n="footerInstallBtn">Add to Home Screen</button> &middot; <button type="button" class="footer-link-btn" id="print-sheet-btn" data-i18n="printSheet">Print sheet</button></span>
+  <span class="footer-theme" role="group" aria-labelledby="footer-theme-label"><span id="footer-theme-label" data-i18n="themeLabel">Theme</span> <button class="theme-btn" type="button" data-theme-set="auto" aria-pressed="true" data-i18n="themeAuto">Auto</button><button class="theme-btn" type="button" data-theme-set="light" aria-pressed="false" data-i18n="themeLight">Light</button><button class="theme-btn" type="button" data-theme-set="dark" aria-pressed="false" data-i18n="themeDark">Dark</button></span>
   <span class="footer-oss-note" data-i18n-html="footerOssHtml">Wish your neighborhood had a site like this? Steal the code! It's free and open source on <a href="https://github.com/wicks-llc/neighborhood-portal-kit" target="_blank" rel="noopener">GitHub</a> with starter skills you can hand to your AI assistant to build your own.</span>
 </footer>
 

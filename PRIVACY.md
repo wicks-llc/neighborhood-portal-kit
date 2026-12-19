@@ -28,13 +28,13 @@ This database is separate from official HOA records. Changing an email, phone nu
 ## Consent, control, and removal
 
 - Directory sharing is opt-in. New households stay hidden until a resident opts in or confirms consent on an access request.
-- Every household controls its directory and map switches in `My privacy`, and each adult at the same address controls their own email/phone sharing switches and alert settings. Signed-in residents can invite another adult at their address (up to 6 active accounts, contact sharing off by default, recorded in the admin audit log). Site admins can suppress visibility for safety, but the server blocks admins from turning visibility on for another household.
+- Every household controls its directory and map switches in `My privacy`, and each adult at the same address controls their own email/phone sharing switches and alert settings. Signed-in residents can invite another adult at their address (up to 6 active accounts, contact sharing off by default, recorded in the admin audit log, and announced to the Board by email). Site admins can suppress visibility for safety, but the server blocks admins from turning visibility on for another household.
 - Every alert email includes a one-click unsubscribe link that works without signing in. Browser push notifications can be muted in one click, and `Sign out all devices` revokes every active session immediately.
 - When a resident moves out or requests removal, a site admin offboards the record, which revokes sessions and push devices, stops emails, and hides the household. Residents can also request full removal of personal contact fields from their neighborhood steward.
 
 ## Retention and third parties
 
-- Sign-in codes expire in 15 minutes; sessions expire after 30 days; delivery logs prune automatically after 90 days via daily cron (`src/hygiene.ts`).
+- Sign-in codes expire in 15 minutes; sessions expire after 30 days; delivery logs and board-inbox logs prune automatically after 90 days via daily cron (`src/hygiene.ts`). The board inbox stores no message bodies and no sender addresses, only a keyed hash, the subject line, size and outcome. Dues reminder send records prune after about 13 months.
 - Delivery providers receive only what is needed to send a message: email providers receive recipient addresses, and browser Web Push services (Apple, Google, Mozilla, Microsoft) receive encrypted push payloads.
 - Weather and map views request public tiles and forecasts from the National Weather Service, Open-Meteo, OpenFreeMap, and Esri without sending resident account data.
 - AI tools may assist with drafting plain-English summaries, translations, or spoken audio from public HOA notices. Every AI-assisted summary is disclosed, and private resident records are never sent to public AI endpoints or model-training feeds.

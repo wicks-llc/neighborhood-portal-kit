@@ -85,7 +85,7 @@ export interface LiveTelemetrySummary {
   snowIn?: number | null;
   windMph?: number | null;
   windDir?: string | null;
-  mononWind?: string | null;
+  trailWind?: string | null;
   bikeLights?: string | null;
   soilTempF?: number | null;
   soilLabel?: string | null;
@@ -301,7 +301,7 @@ export function renderFullMarkdown(
     const wxBits: string[] = [];
     if (telemetry.tempF != null) wxBits.push(`Temperature: ${telemetry.tempF}°F (${telemetry.sky || 'current'})`);
     if (telemetry.lowF != null && telemetry.highF != null) wxBits.push(`High/Low: ${telemetry.highF}°F / ${telemetry.lowF}°F`);
-    if (telemetry.mononWind) wxBits.push(`Trail wind: ${telemetry.mononWind}`);
+    if (telemetry.trailWind) wxBits.push(`Trail wind: ${telemetry.trailWind}`);
     if (telemetry.bikeLights) wxBits.push(`Sunset / bike lights: ${telemetry.bikeLights}`);
     if (telemetry.soilTempF != null) wxBits.push(`Soil temp: ${telemetry.soilTempF}°F${telemetry.soilLabel ? ` (${telemetry.soilLabel})` : ''}`);
     if (telemetry.aqi != null) wxBits.push(`Air quality: AQI ${telemetry.aqi}${telemetry.aqiLabel ? ` (${telemetry.aqiLabel})` : ''}`);

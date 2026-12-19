@@ -80,7 +80,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
 
   let authState = { authenticated: false, resident: null, household: null, prefs: null };
-  let notifConfig = { vapidPublicKey: null, pushSupported: false, smsActive: false };
+  let notifConfig = { vapidPublicKey: null, pushSupported: false };
   let directoryHomes = [];
   let selectedPreset = "balanced";
 
@@ -748,10 +748,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   });
   const fcPolys = (arr) => ({
     type: "FeatureCollection",
-    features: (arr || []).map((coords) => ({
+    features: (arr || []).map((coords, idx) => ({
       type: "Feature",
       geometry: { type: "Polygon", coordinates: [coords.map(toLngLat)] },
-      properties: {}
+      properties: { idx }
     }))
   });
 
@@ -914,10 +914,20 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     setVis("hoa-hi-alleys", isPub && id === "alleys");
     setVis("hoa-hi-streets", isPub && id === "streets");
     setVis("hoa-hi-median", isPub && (id === "entrance" || id === "median"));
-    setVis("hoa-hi-pond-fill", isPub && id === "pond");
-    setVis("hoa-hi-pond-line", isPub && id === "pond");
-    setVis("hoa-hi-parks-fill", isPub && id === "parks");
-    setVis("hoa-hi-parks-line", isPub && id === "parks");
+    // A site can list one spot per pond or park. Each spot with geoIndex lights only its own
+    // polygon in geo.ponds / geo.woods; a spot without it lights the whole group.
+    const spot = SPOTS[id] || {};
+    const isPondSpot = id === "pond" || spot.liveKind === "pond_rain";
+    const isParkSpot = id === "parks" || spot.liveKind === "parks_soil_air";
+    const polyFilter = Number.isInteger(spot.geoIndex) ? ["==", ["get", "idx"], spot.geoIndex] : null;
+    ["hoa-hi-pond-fill", "hoa-hi-pond-line"].forEach((layer) => {
+      setVis(layer, isPub && isPondSpot);
+      if (mapInstance && mapInstance.getLayer(layer)) mapInstance.setFilter(layer, isPondSpot ? polyFilter : null);
+    });
+    ["hoa-hi-parks-fill", "hoa-hi-parks-line"].forEach((layer) => {
+      setVis(layer, isPub && isParkSpot);
+      if (mapInstance && mapInstance.getLayer(layer)) mapInstance.setFilter(layer, isParkSpot ? polyFilter : null);
+    });
     setVis("hoa-hi-pavilion-fill", isPub && id === "pavilion");
     const isTrailSpot = id === "greenway" || Boolean(SPOTS[id] && SPOTS[id].liveKind === "trail_wind");
     setVis("hoa-hi-greenway", isPub && isTrailSpot);
@@ -1176,7 +1186,14 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           dragRotate: false,
           pitchWithRotate: false,
           touchPitch: false,
-          scrollZoom: false,
+          // Cooperative gestures: one finger or a plain wheel scrolls the page past the map;
+          // two fingers (or Ctrl/Cmd + scroll) move and zoom it, so the map never traps scrolling.
+          cooperativeGestures: true,
+          locale: {
+            "CooperativeGesturesHandler.WindowsHelpText": tr("mapHelpCtrlScroll") || "Use Ctrl + scroll to zoom the map",
+            "CooperativeGesturesHandler.MacHelpText": tr("mapHelpCmdScroll") || "Use \u2318 + scroll to zoom the map",
+            "CooperativeGesturesHandler.MobileHelpText": tr("mapHelpTwoFingers") || "Use two fingers to move the map"
+          },
           attributionControl: { compact: true }
         });
 
@@ -1297,31 +1314,22 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           if (mapMode === "directory") renderDirectoryPins();
         }, { passive: false, capture: true });
 
+        // A plain wheel or two-finger trackpad swipe scrolls the page; MapLibre's cooperative
+        // gestures show the "use Cmd/Ctrl + scroll" hint. Only Ctrl/Cmd + wheel (which is also
+        // what a trackpad pinch sends) zooms the map, so the map never traps page scrolling.
         mapContainer.addEventListener("wheel", (e) => {
+          if (!(e.ctrlKey || e.metaKey)) return;
           e.preventDefault();
           e.stopPropagation();
-
-          if (e.ctrlKey || e.metaKey) {
-            if (inSafariGesture) return;
-            const delta = -e.deltaY * 0.012;
-            if (!delta) return;
-            const anchor = clientPointToLngLat(e.clientX, e.clientY);
-            mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + delta), { around: anchor, duration: 0 });
-            clearTimeout(wheelZoomTimer);
-            wheelZoomTimer = setTimeout(() => {
-              if (mapMode === "directory") renderDirectoryPins();
-            }, 120);
-            return;
-          }
-
-          const isDiscreteMouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 60 && Math.abs(e.deltaY) % 40 === 0);
-          if (isDiscreteMouseWheel) {
-            const step = e.deltaY < 0 ? 0.65 : -0.65;
-            const anchor = clientPointToLngLat(e.clientX, e.clientY);
-            mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + step), { around: anchor, duration: 180 });
-          } else {
-            mapInstance.panBy([e.deltaX, e.deltaY], { duration: 0 });
-          }
+          if (inSafariGesture) return;
+          const delta = -e.deltaY * 0.012;
+          if (!delta) return;
+          const anchor = clientPointToLngLat(e.clientX, e.clientY);
+          mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + delta), { around: anchor, duration: 0 });
+          clearTimeout(wheelZoomTimer);
+          wheelZoomTimer = setTimeout(() => {
+            if (mapMode === "directory") renderDirectoryPins();
+          }, 120);
         }, { passive: false, capture: true });
 
         renderPublicPins();
@@ -1878,7 +1886,17 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
   syncInstallUi();
 
+  // Alerts count as "on" when email is enabled or this resident has at least one push device.
+  function syncAlertsIndicator() {
+    const p = authState && authState.authenticated ? authState.prefs : null;
+    const on = Boolean(p && (p.emailEnabled || (p.pushEnabled && p.pushDeviceCount > 0)));
+    const badge = document.getElementById("alerts-on-badge");
+    if (badge) badge.hidden = !on;
+    document.querySelectorAll(".alerts-teaser").forEach((el) => { el.hidden = on; });
+  }
+
   function syncAlertsUi() {
+    syncAlertsIndicator();
     const outBanner = document.getElementById("alerts-signed-out-banner");
     const inBadge = document.getElementById("alerts-signed-in-badge");
     const inText = document.getElementById("alerts-signed-in-text");
@@ -1886,14 +1904,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const testBtn = document.getElementById("push-test-btn");
     const disableBtn = document.getElementById("push-disable-btn");
     const pushText = document.getElementById("push-status-text");
-    const smsRow = document.getElementById("sms-channel-row");
-    const smsText = document.getElementById("sms-status-text");
     const siteShort = CFG.shortName || "this site";
-
-    if (smsRow) smsRow.hidden = !notifConfig.smsActive;
-    if (notifConfig.smsActive && smsText) {
-      smsText.textContent = "SMS alerts are active. Urgent maintenance and utility texts go to this mobile number (reply STOP anytime).";
-    }
 
     if (!authState.authenticated || !authState.prefs) {
       outBanner.hidden = false;
@@ -1910,10 +1921,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const p = authState.prefs;
     selectPresetUi(p.preset);
     document.getElementById("pref-email").checked = Boolean(p.emailEnabled);
-    const smsCheck = document.getElementById("pref-sms");
-    const smsPhone = document.getElementById("pref-sms-phone");
-    if (smsCheck) smsCheck.checked = Boolean(p.smsEnabled);
-    if (smsPhone) smsPhone.value = p.smsPhone || authState.resident.phone || "";
+    const digestRow = document.getElementById("pref-digest-row");
+    const digestCheck = document.getElementById("pref-digest");
+    if (digestRow) digestRow.hidden = !CFG.digestEnabled;
+    if (digestCheck) digestCheck.checked = Boolean(p.weeklyDigest);
 
     const browserSupportsPush =
       typeof Notification !== "undefined" &&
@@ -1949,12 +1960,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         preset: selectedPreset,
         emailEnabled: document.getElementById("pref-email").checked
       };
-      if (notifConfig.smsActive) {
-        const smsCheck = document.getElementById("pref-sms");
-        const smsPhone = document.getElementById("pref-sms-phone");
-        if (smsCheck) payload.smsEnabled = smsCheck.checked;
-        if (smsPhone) payload.smsPhone = smsPhone.value;
-      }
+      const digestCheck = document.getElementById("pref-digest");
+      if (CFG.digestEnabled && digestCheck) payload.weeklyDigest = digestCheck.checked;
       await api("/api/notifications/prefs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -2077,6 +2084,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   // -------------------------------------------------------------------------
   let lastCsvPreview = null;
   let rosterItems = [];
+  let rosterRequestSeq = 0;
+  let rosterSearchTimer = 0;
   let activeActionCtx = null;
 
   function renderAuditLogs(logs) {
@@ -2194,6 +2203,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const status = document.getElementById("adm-roster-status").value;
     const q = document.getElementById("adm-roster-search").value.trim();
     const qs = "?status=" + encodeURIComponent(status) + (q ? "&q=" + encodeURIComponent(q) : "");
+    const requestSeq = ++rosterRequestSeq;
     const noteEl = document.getElementById("adm-roster-note");
     const isFullAdmin = authState.resident.role === "admin";
     noteEl.textContent = isFullAdmin
@@ -2202,6 +2212,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
 
     try {
       const data = await api("/api/admin/residents" + qs);
+      if (requestSeq !== rosterRequestSeq) return; // a newer search superseded this response
       rosterItems = data.residents || [];
       const body = document.getElementById("adm-roster-body");
       if (rosterItems.length === 0) {
@@ -2280,7 +2291,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         body: JSON.stringify({ category: cat })
       });
       box.textContent =
-        "Matched active neighbors: " + p.matchedResidents + " · Emails: " + p.emailCount + " · Push devices: " + p.pushCount + (notifConfig.smsActive ? " · SMS: " + p.smsCount : "");
+        "Matched active neighbors: " + p.matchedResidents + " · Emails: " + p.emailCount + " · Push devices: " + p.pushCount;
     } catch (_) {}
   }
 
@@ -2363,7 +2374,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   document.getElementById("adm-action-cancel").addEventListener("click", closeGovernanceAction);
   document.getElementById("adm-action-close-btn").addEventListener("click", closeGovernanceAction);
   document.getElementById("adm-roster-status").addEventListener("change", loadAdminRoster);
-  document.getElementById("adm-roster-search").addEventListener("input", loadAdminRoster);
+  document.getElementById("adm-roster-search").addEventListener("input", () => {
+    clearTimeout(rosterSearchTimer);
+    rosterSearchTimer = setTimeout(loadAdminRoster, 250);
+  });
   document.getElementById("adm-roster-refresh").addEventListener("click", loadAdminRoster);
   document.getElementById("adm-audit-filter").addEventListener("change", loadAdminAuditLogs);
   document.getElementById("adm-audit-refresh").addEventListener("click", loadAdminAuditLogs);
@@ -2635,8 +2649,40 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   window.addEventListener("hashchange", applyHash);
 
   // Live neighborhood weather & trail telemetry
+  // Header weather: the logo's windmill turns with the real wind, and light snow or rain
+  // drifts across the header only while it's actually falling. Decorative; reduced motion turns it off.
+  function applyHeaderWeather(t) {
+    const mph = t && typeof t.windMph === "number" ? t.windMph : 4;
+    const seconds = Math.max(2.5, Math.min(20, 36 / Math.max(mph, 1.8)));
+    document.documentElement.style.setProperty("--rotor-dur", seconds.toFixed(1) + "s");
+    const fx = document.getElementById("header-fx");
+    if (!fx) return;
+    fx.textContent = "";
+    const sky = (t && t.sky) || "";
+    const kind = /snow/i.test(sky) ? "flake" : (/rain|drizzle|shower/i.test(sky) ? "drop" : "");
+    if (!kind) return;
+    const heavy = /heavy/i.test(sky);
+    const count = kind === "flake" ? (heavy ? 34 : 20) : (heavy ? 40 : 24);
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement("span");
+      el.className = "fx-" + kind;
+      el.style.left = (Math.random() * 100).toFixed(2) + "%";
+      if (kind === "flake") {
+        el.style.setProperty("--fx-size", (2 + Math.random() * 3).toFixed(1) + "px");
+        el.style.setProperty("--fx-dur", (5 + Math.random() * 5).toFixed(2) + "s");
+        el.style.setProperty("--fx-drift", (Math.random() * 30 - 10).toFixed(0) + "px");
+      } else {
+        el.style.setProperty("--fx-dur", (0.9 + Math.random() * 0.7).toFixed(2) + "s");
+        el.style.setProperty("--fx-drift", "-6px");
+      }
+      el.style.setProperty("--fx-delay", (-Math.random() * 10).toFixed(2) + "s");
+      fx.appendChild(el);
+    }
+  }
+
   window.SITE_TELEMETRY.load().then((t) => {
     liveTelemetry = t;
+    applyHeaderWeather(t);
     if (!t || !t.ok) {
       document.getElementById("pulse-wx").textContent = "Live weather offline";
       return;

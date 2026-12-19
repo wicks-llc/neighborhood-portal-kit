@@ -56,101 +56,30 @@ export async function sendEmail(env: WorkerEnv, msg: EmailMessageInput): Promise
   const fromEmail = env.MAIL_FROM || SITE_CONFIG.mailFrom;
   const fromName = env.MAIL_FROM_NAME || SITE_CONFIG.mailFromName || SITE_CONFIG.name;
 
-  // 1. Primary path: Native Cloudflare Email Sending binding
-  if (env.EMAIL && typeof env.EMAIL.send === 'function') {
-    try {
-      const res = await env.EMAIL.send({
-        to: msg.to,
-        from: { email: fromEmail, name: sanitizeHeaderLine(fromName) },
-        replyTo: msg.replyTo ? sanitizeHeaderLine(msg.replyTo) : { email: fromEmail, name: sanitizeHeaderLine(fromName) },
-        subject: sanitizeHeaderLine(msg.subject),
-        html: msg.html,
-        text: msg.text,
-        ...(msg.headers ? { headers: msg.headers } : {}),
-      });
-      return {
-        status: 'sent',
-        detail: `Cloudflare Email Sending (${res?.messageId || 'accepted'})`,
-      };
-    } catch (cfErr) {
-      const cfMsg = cfErr instanceof Error ? cfErr.message : String(cfErr);
-      if (!env.RESEND_API_KEY) {
-        if (cfMsg.includes('local') || cfMsg.includes('not supported') || cfMsg.includes('mock')) {
-          return { status: 'simulated', detail: `Local dev mode: ${cfMsg}` };
-        }
-        return { status: 'failed', detail: `Cloudflare Email: ${cfMsg}` };
-      }
-    }
-  }
-
-  // 2. Fallback path: Resend API (if operator provides RESEND_API_KEY)
-  if (env.RESEND_API_KEY) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: `${sanitizeHeaderLine(fromName)} <${fromEmail}>`,
-          to: [msg.to],
-          subject: sanitizeHeaderLine(msg.subject),
-          html: msg.html,
-          text: msg.text,
-          reply_to: sanitizeHeaderLine(msg.replyTo || fromEmail),
-          ...(msg.headers ? { headers: msg.headers } : {}),
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (res.ok) {
-        return { status: 'sent', detail: 'Resend API accepted' };
-      }
-      const body = (await res.text().catch(() => '')).slice(0, 180);
-      return { status: 'failed', detail: `Resend HTTP ${res.status}: ${body}` };
-    } catch (err) {
-      return { status: 'failed', detail: err instanceof Error ? err.message : String(err) };
-    }
-  }
-
-  return { status: 'simulated', detail: 'Email binding unavailable in local preview' };
-}
-
-export async function sendSms(
-  env: WorkerEnv,
-  toPhone: string,
-  body: string
-): Promise<DeliveryOutcome> {
-  if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN || !env.TWILIO_FROM_NUMBER) {
-    return {
-      status: 'simulated',
-      detail: 'SMS adapter ready; set Twilio secrets to activate live texts',
-    };
+  // Cloudflare Email Sending is the only outbound mail path: no third-party mail API keys to hold or rotate.
+  if (!env.EMAIL || typeof env.EMAIL.send !== 'function') {
+    return { status: 'simulated', detail: 'Email binding unavailable in local preview' };
   }
   try {
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.TWILIO_ACCOUNT_SID)}/Messages.json`;
-    const auth = btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`);
-    const form = new URLSearchParams({
-      From: env.TWILIO_FROM_NUMBER,
-      To: toPhone,
-      Body: body,
+    const res = await env.EMAIL.send({
+      to: msg.to,
+      from: { email: fromEmail, name: sanitizeHeaderLine(fromName) },
+      replyTo: msg.replyTo ? sanitizeHeaderLine(msg.replyTo) : { email: fromEmail, name: sanitizeHeaderLine(fromName) },
+      subject: sanitizeHeaderLine(msg.subject),
+      html: msg.html,
+      text: msg.text,
+      ...(msg.headers ? { headers: msg.headers } : {}),
     });
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: form.toString(),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.ok) {
-      return { status: 'sent', detail: 'Twilio SMS accepted' };
+    return {
+      status: 'sent',
+      detail: `Cloudflare Email Sending (${res?.messageId || 'accepted'})`,
+    };
+  } catch (cfErr) {
+    const cfMsg = cfErr instanceof Error ? cfErr.message : String(cfErr);
+    if (cfMsg.includes('local') || cfMsg.includes('not supported') || cfMsg.includes('mock')) {
+      return { status: 'simulated', detail: `Local dev mode: ${cfMsg}` };
     }
-    const errText = (await res.text().catch(() => '')).slice(0, 180);
-    return { status: 'failed', detail: `Twilio HTTP ${res.status}: ${errText}` };
-  } catch (err) {
-    return { status: 'failed', detail: err instanceof Error ? err.message : String(err) };
+    return { status: 'failed', detail: `Cloudflare Email: ${cfMsg}` };
   }
 }
 
@@ -381,7 +310,7 @@ async function runWithConcurrency<T>(items: T[], concurrency: number, worker: (i
 export async function dispatchUpdateNotifications(
   env: WorkerEnv,
   update: UpdateRecord
-): Promise<{ emailSent: number; pushSent: number; smsSent: number }> {
+): Promise<{ emailSent: number; pushSent: number }> {
   const origin = (env.PUBLIC_ORIGIN || SITE_CONFIG.origin).replace(/\/+$/, '');
   const tz = env.TIMEZONE || SITE_CONFIG.timezone || 'America/New_York';
   const defaultQuietStart = SITE_CONFIG.notifications?.quietStartHour ?? 21;
@@ -401,8 +330,6 @@ export async function dispatchUpdateNotifications(
               COALESCE(p.preset, 'balanced') AS preset,
               COALESCE(p.email_enabled, 1) AS email_enabled,
               COALESCE(p.push_enabled, 0) AS push_enabled,
-              COALESCE(p.sms_enabled, 0) AS sms_enabled,
-              COALESCE(p.sms_phone, '') AS sms_phone,
               COALESCE(p.quiet_start_hour, ?) AS quiet_start_hour,
               COALESCE(p.quiet_end_hour, ?) AS quiet_end_hour,
               p.unsubscribe_token
@@ -418,8 +345,6 @@ export async function dispatchUpdateNotifications(
         preset: NotificationPreset;
         email_enabled: number;
         push_enabled: number;
-        sms_enabled: number;
-        sms_phone: string;
         quiet_start_hour: number;
         quiet_end_hour: number;
         unsubscribe_token: string | null;
@@ -452,7 +377,6 @@ export async function dispatchUpdateNotifications(
 
   let emailSent = 0;
   let pushSent = 0;
-  let smsSent = 0;
   const dbStatements: D1PreparedStatement[] = [];
   const logInsertStmt = env.DB.prepare(
     `INSERT INTO delivery_log (id, update_id, resident_id, channel, status, detail) VALUES (?, ?, ?, ?, ?, ?)`
@@ -540,31 +464,17 @@ export async function dispatchUpdateNotifications(
         );
       }
     }
-
-    // SMS channel (urgent only by default unless preset is 'everything', Twilio-ready)
-    if (r.sms_enabled && r.sms_phone && (update.category === 'urgent' || r.preset === 'everything')) {
-      if (quiet) {
-        dbStatements.push(
-          logInsertStmt.bind(randomId('dlv'), update.id, r.resident_id, 'sms', 'skipped_quiet', 'Quiet hours active')
-        );
-      } else {
-        const smsText = `${SITE_CONFIG.name}: ${update.title}. ${update.summary.slice(0, 100)} ${origin}/#season (Reply STOP to opt out)`;
-        const out = await sendSms(env, r.sms_phone, smsText);
-        if (out.status === 'sent') smsSent++;
-        dbStatements.push(logInsertStmt.bind(randomId('dlv'), update.id, r.resident_id, 'sms', out.status, out.detail));
-      }
-    }
   });
 
   dbStatements.push(
     env.DB.prepare(
-      `UPDATE updates SET notified_email_count = ?, notified_push_count = ?, notified_sms_count = ? WHERE id = ?`
-    ).bind(emailSent, pushSent, smsSent, update.id)
+      `UPDATE updates SET notified_email_count = ?, notified_push_count = ? WHERE id = ?`
+    ).bind(emailSent, pushSent, update.id)
   );
 
   for (let i = 0; i < dbStatements.length; i += 50) {
     await env.DB.batch(dbStatements.slice(i, i + 50));
   }
 
-  return { emailSent, pushSent, smsSent };
+  return { emailSent, pushSent };
 }

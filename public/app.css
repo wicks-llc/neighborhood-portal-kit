@@ -189,8 +189,8 @@ html[data-theme="dark"] img.ico { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.
   gap: 8px 10px;
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
-.brand-logo-wrap { display: inline-flex; align-items: center; }
-.brand-logo { height: 42px; width: auto; display: block; }
+.brand-logo-wrap { display: inline-flex; align-items: center; position: relative; }
+.brand-logo { height: 64px; width: auto; display: block; }
 .brand-logo-img { height: 100%; width: auto; display: block; }
 .brand-logo--dark { display: none; }
 html[data-theme="dark"] .brand-logo--light { display: none; }
@@ -614,6 +614,8 @@ html[data-theme="dark"] .ra-word.is-now {
 .col-cal { width: 122px; max-width: 132px; text-align: right; padding-right: 0 !important; padding-top: 14px !important; }
 .cal-btn { font-size: 0.79rem; font-weight: 600; background: var(--paper); border: 1.5px solid var(--btn-border); border-radius: 6px; padding: 6px 10px; min-height: 34px; cursor: pointer; line-height: 1.25; text-align: center; white-space: normal; }
 .cal-btn:hover { border-color: var(--ink); background: var(--surface-hover); }
+.tba-tag { text-decoration: underline; text-underline-offset: 3px; }
+a.tba-tag { color: var(--link); }
 .tba-tag { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; line-height: 1.25; text-align: center; white-space: normal; max-width: 100%; }
 
 .phone-list { display: flex; flex-direction: column; }
@@ -644,13 +646,15 @@ html[data-theme="dark"] .ra-word.is-now {
   background: var(--tint);
   border: 1px solid var(--tint-border);
   border-radius: 12px;
-  padding: 20px 22px;
+  padding: 12px 14px;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
 }
+.alerts-teaser-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.alerts-teaser .btn-portal { flex-shrink: 0; }
 .alerts-teaser h3, .alerts-teaser-h { font-family: var(--display); font-size: 1.05rem; font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; }
-.alerts-teaser p { font-size: 0.9rem; color: var(--body); line-height: 1.52; }
+.alerts-teaser p { font-size: 0.84rem; color: var(--body); line-height: 1.4; }
 
 /* TAB 2: MAP & DIRECTORY */
 .map-shell { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 430px; min-height: calc(100dvh - 190px); box-shadow: 0 2px 12px rgba(15, 35, 55, 0.05); }
@@ -744,8 +748,7 @@ html[data-theme="dark"] .home-pin {
 .seg-btn { min-height: 34px; padding: 4px 13px; border: 0; background: transparent; font-size: 0.84rem; font-weight: 600; cursor: pointer; color: var(--body); }
 .seg-btn[aria-pressed="true"] { background: var(--tab-active-bg); color: #FFFFFF; }
 .reset-btn { min-height: 34px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); font-size: 0.84rem; font-weight: 600; cursor: pointer; }
-#neighborhood-map { flex: 1; min-height: 520px; background: var(--bg); touch-action: none; overscroll-behavior: contain; }
-#neighborhood-map * { touch-action: none; }
+#neighborhood-map { flex: 1; min-height: 520px; background: var(--bg); }
 .maplibregl-ctrl-group { background: var(--paper) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important; overflow: hidden; }
 .maplibregl-ctrl-group button { width: 32px !important; height: 32px !important; border-color: var(--line) !important; }
 .maplibregl-ctrl-group button:hover { background: var(--tint) !important; }
@@ -755,7 +758,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib { background: rgba(11, 25, 39, 0
 html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !important; }
 .hoa-pin { cursor: pointer; }
 
-.map-pills { padding: 11px 16px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; max-width: 100%; }
+.map-pills { padding: 11px 16px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; max-width: 100%; }
 .pill-btn { min-height: 34px; padding: 4px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--paper); font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .pill-btn[aria-pressed="true"] { background: var(--tab-active-bg); color: #FFFFFF; border-color: var(--tab-active-bg); }
 .swatch { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
@@ -782,7 +785,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 .season-box p { font-size: 0.91rem; color: var(--body); line-height: 1.55; }
 .map-credit { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
 .hoa-pin { background: transparent; border: 0; }
-.pin-badge { width: 26px; height: 26px; border-radius: 999px; color: #FFFFFF; font-family: var(--mono); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #FFFFFF; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34); transition: transform 0.14s ease, box-shadow 0.14s ease; }
+.pin-badge { min-width: 26px; height: 26px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; color: #FFFFFF; font-family: var(--mono); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #FFFFFF; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34); transition: transform 0.14s ease, box-shadow 0.14s ease; }
 .pin-badge.is-active { transform: scale(1.22); border-color: #FFFFFF; box-shadow: 0 0 0 3px rgba(250, 168, 80, 0.85), 0 4px 12px rgba(0, 0, 0, 0.45); }
 
 /* TAB 3: ANSWERS */
@@ -1012,7 +1015,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 
 @media (max-width: 1380px) {
   .brand-sub { display: none; }
-  .brand-logo { height: 38px; }
+  .brand-logo { height: 56px; }
   .header-inner { padding: 9px 16px; gap: 8px 8px; }
   .nav-tab { padding: 6px 9px; font-size: 0.83rem; gap: 5px; }
   .header-actions { gap: 5px; }
@@ -1036,7 +1039,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 }
 
 @media (max-width: 860px) {
-  .site-header { position: static; backdrop-filter: none; }
+  .site-header { position: relative; backdrop-filter: none; }
   .main-nav-wrap { order: 3; width: 100%; }
   .main-nav { width: 100%; display: flex; gap: 4px; }
   .nav-tab { flex: 1 1 auto; justify-content: center; min-width: 0; }
@@ -1047,9 +1050,9 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   .hide-sm { display: none; }
   .show-sm { display: inline; }
   html, body { overflow-x: clip; }
-  .site-header { position: static; backdrop-filter: none; }
+  .site-header { position: relative; backdrop-filter: none; }
   .header-inner { padding: 10px 10px; gap: 9px 6px; }
-  .brand-logo { height: 30px; }
+  .brand-logo { height: 44px; }
   .brand-sub { display: none; }
   .header-actions { gap: 5px; margin-left: auto; flex-shrink: 0; }
   .lang-btn { height: 34px; min-height: 34px; padding: 0 8px; font-size: 0.73rem; border-radius: 8px; }
@@ -1299,4 +1302,35 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 @media (forced-colors: active) {
   .ra-sent.is-active { outline: 1px solid Highlight; }
   .ra-word.is-now { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
+
+/* Theme picker lives in the footer, out of the header. */
+.footer-theme { display: inline-flex; align-items: center; gap: 4px; }
+.footer-theme .theme-btn { height: 28px; padding: 0 8px; border-radius: 6px; font-size: 0.78rem; }
+
+/* Small "alerts are on" bell beside the account button; replaces the sign-up card once alerts work. */
+.alerts-on-badge { position: relative; width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.alerts-on-badge[hidden] { display: none; }
+.alerts-on-badge:hover { border-color: var(--link); }
+.alerts-on-check { position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 999px; background: #15803D; border: 1.5px solid var(--paper); }
+@media (max-width: 680px) { .alerts-on-badge { width: 34px; height: 34px; min-height: 34px; } }
+
+/* Spinning windmill rotor over the logo; speed follows live wind (--rotor-dur set from telemetry). */
+.logo-rotor { position: absolute; background-size: 100% 100%; pointer-events: none; animation: logo-rotor-spin var(--rotor-dur, 14s) linear infinite; }
+.logo-rotor--dark { display: none; }
+html[data-theme="dark"] .logo-rotor--light { display: none; }
+html[data-theme="dark"] .logo-rotor--dark { display: block; }
+.brand:hover .logo-rotor { animation-duration: 1.6s; }
+@keyframes logo-rotor-spin { to { transform: rotate(360deg); } }
+
+/* Light weather drifting across the header: snow or rain, only when it's happening now. */
+.header-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.header-inner { position: relative; z-index: 1; }
+.fx-flake { position: absolute; top: -8px; width: var(--fx-size, 4px); height: var(--fx-size, 4px); border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(255, 255, 255, 0.6); animation: fx-fall var(--fx-dur, 7s) linear var(--fx-delay, 0s) infinite; }
+html[data-theme="light"] .fx-flake { background: rgba(120, 160, 205, 0.75); box-shadow: none; }
+.fx-drop { position: absolute; top: -14px; width: 1.5px; height: 11px; border-radius: 1px; background: linear-gradient(rgba(150, 190, 235, 0), rgba(150, 190, 235, 0.7)); animation: fx-fall var(--fx-dur, 1.4s) linear var(--fx-delay, 0s) infinite; }
+@keyframes fx-fall { to { transform: translate3d(var(--fx-drift, 12px), 90px, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .logo-rotor, .brand:hover .logo-rotor { animation: none; }
+  .header-fx { display: none; }
 }

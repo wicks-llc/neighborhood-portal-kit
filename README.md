@@ -80,7 +80,7 @@ Neighbors already ask ChatGPT, Claude, and Gemini when alleys get plowed, how to
 - `GET /llms.txt` and `GET /llms-full.txt` serve concise and complete Markdown indexes that include published updates and live telemetry and invalidate automatically on publish.
 - `POST /mcp` runs a stateless, rate-limited Streamable HTTP MCP server (`2025-06-18`) exposing 6 read-only tools (`get_seasonal_update`, `search_faq`, `get_live_conditions`, `get_upcoming_dates`, `get_who_to_call`, `get_map_spots`) and 4 Markdown resources (`guide`, `faq`, `dates`, `contacts`).
 - `/.well-known/mcp/server-card.json`, `/.well-known/api-catalog`, `/.well-known/agent-skills/index.json`, `/agent-skills/neighborhood-assistant/SKILL.md`, Schema.org JSON-LD, and read-only WebMCP (`document.modelContext`) handle automatic discovery.
-- Every public route sends `X-Robots-Tag: noindex, nofollow` and `Content-Signal: search=no, ai-train=no, ai-input=yes`, disallows AI training crawlers in [public/robots.txt](public/robots.txt), and never reads session cookies or queries private resident tables.
+- By default every public route sends `X-Robots-Tag: noindex, nofollow` (set `"robotsNoindex": false` in your config and rebuild to allow search indexing; the meta tag, `public/_headers`, and the Worker's `ROBOTS_NOINDEX` all follow it) and `Content-Signal: search=no, ai-train=no, ai-input=yes`, disallows AI training crawlers in [public/robots.txt](public/robots.txt), and never reads session cookies or queries private resident tables.
 
 ## Local quickstart
 
@@ -95,7 +95,7 @@ npm run bootstrap:admin -- --local --name "Alex Rivera" --email "alex@example.or
 npm run dev
 ```
 
-Running `npm run setup -- --local-only` compiles `public/` and `src/generated/site-config.ts`, writes a gitignored `wrangler.jsonc`, creates local secrets in `.dev.vars`, and applies D1 migrations locally. Email delivery runs in simulated mode inside `wrangler dev`; live email testing uses Cloudflare Email Sending or an optional `RESEND_API_KEY` secret.
+Running `npm run setup -- --local-only` compiles `public/` and `src/generated/site-config.ts`, writes a gitignored `wrangler.jsonc`, creates local secrets in `.dev.vars`, and applies D1 migrations locally. Email delivery runs in simulated mode inside `wrangler dev`; live email testing uses Cloudflare Email Sending.
 
 ## Guided Cloudflare deploy
 
@@ -133,7 +133,7 @@ Every template file, static page, and Worker route reads neighborhood details fr
 | Static builder | Renders HTML, service worker, theme init, CSS tokens, JSON-LD, typed TS config | [scripts/build-site.mjs](scripts/build-site.mjs), `templates/` |
 | Worker API | Passwordless auth, directory CRUD, governance RBAC, alerts, RSS, 206 audio, daily cron | [src/index.ts](src/index.ts), [src/governance.ts](src/governance.ts), [src/telemetry.ts](src/telemetry.ts), [src/media.ts](src/media.ts), [src/hygiene.ts](src/hygiene.ts) |
 | Agent layer | `llms.txt`, Markdown negotiation, Well-Known manifests, stateless read-only MCP server | [src/agent.ts](src/agent.ts), [public/robots.txt](public/robots.txt) |
-| Persistence | Households, residents, auth tokens, push subs, delivery logs, immutable audit log | `migrations/0001_init.sql` through `migrations/0004_ops_governance.sql` |
+| Persistence | Households, residents, auth tokens, push subs, delivery logs, immutable audit log | `migrations/0001_init.sql` through `migrations/0005_resident_privacy_and_invites.sql` |
 | Tooling | Onboarding wizard, VAPID generator, D1 admin bootstrap, security and a11y checks | [scripts/setup.mjs](scripts/setup.mjs), [scripts/bootstrap-admin.mjs](scripts/bootstrap-admin.mjs), [scripts/check-security.mjs](scripts/check-security.mjs), [scripts/check-a11y.mjs](scripts/check-a11y.mjs) |
 
 ## Security and operations docs

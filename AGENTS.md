@@ -27,19 +27,24 @@ Guardrails, architecture boundaries, and verification rules for AI agents modify
 | `scripts/build-site.mjs`, `templates/` | Compiles config into `src/generated/site-config.ts`, `public/index.html`, `public/shared/*.js`, `theme.css`, `sw.js`, and isolated `--out-dir` builds |
 | `src/index.ts` | Hono router, security headers, CSRF, auth endpoints, directory, admin routes, `/api/telemetry`, `/podcast.xml`, MP3 range handler, scheduled cron |
 | `src/governance.ts` | RBAC guards, `admin_audit_log` writer, last-admin checks, session revocation, offboarding/restore, privacy overrides, RFC-4180 CSV diff/import |
-| `src/delivery.ts` | Preset/quiet-hours filtering, batched D1 logging, Cloudflare Email Sending + Resend fallback, concurrent Web Push dispatch, Twilio SMS adapter |
+| `packages/magic-link/` | Standalone email sign-in template (code + link, D1 sessions, `send_email`) for other Workers sites; tested by `tests/magic-link.test.ts` |
+| `src/scheduled-mail.ts` | Weekly digest, dues reminder rounds, and the daily cron that starts the dues Workflow (crons must match `wrangler.example.jsonc`) |
+| `src/dues-workflow.ts` | `DuesReminderWorkflow` (Cloudflare Workflows); `tests/stubs/cloudflare-workers.mjs` stands in for it under Node |
+| `src/board-inbox.ts` | Email Routing `email()` handler that forwards board@ mail to the live board roster |
+| `src/delivery.ts` | Preset/quiet-hours filtering, batched D1 logging, Cloudflare Email Sending (the only mail path), concurrent Web Push dispatch |
 | `src/telemetry.ts` | Config-driven edge-cached NWS + Open-Meteo weather/AQI/soil telemetry with stale fallback |
 | `src/media.ts` | Streaming RFC 9110 HTTP 206 byte-range MP3 handler with Edge Cache backing |
 | `src/hygiene.ts` | Daily cron D1 cleanup for expired tokens, expired sessions, stale rate limits, and 90+ day delivery logs |
 | `src/geocode.ts`, `scripts/lib/geocode.mjs` | Deterministic street geocoder driven by `location.streets` |
 | `src/webpush.ts`, `src/crypto.ts`, `src/types.ts` | RFC 8291 Web Push encryption, Web Crypto primitives, and Worker/D1 TypeScript types |
-| `migrations/` | Sequential Cloudflare D1 SQL migrations (`0001_init.sql` through `0004_ops_governance.sql`) |
+| `migrations/` | Sequential Cloudflare D1 SQL migrations (`0001_init.sql` through `0005_resident_privacy_and_invites.sql`) |
 | `tests/` | Unit tests (`unit.test.mjs`), Worker perf/caching/hygiene tests (`worker.test.ts`), and Miniflare governance tests (`governance.test.mjs`) |
 | `scripts/lint.mjs`, `check-security.mjs`, `check-a11y.mjs` | Automated privacy/CSP/syntax lint, live security/206 smoke tests, and headless Chrome WCAG 2.2 AA checks |
 
 ## Adding schema or Worker bindings
 
-- Add schema changes as a new numbered file in `migrations/` (`0005_<name>.sql`); never edit already-applied migration files.
+- Add schema changes as a new numbered file in `migrations/` (`0006_<name>.sql`); never edit already-applied migration files.
+- MapLibre GL is vendored into `public/shared/` (not installed as a dependency). To upgrade, run `npm run vendor:maplibre -- <version>` and commit `public/shared/*` with the updated `vendored` hashes in `package.json`; `npm run lint` fails if they drift.
 - If you add or rename a binding in `wrangler.example.jsonc`, run `npm run types` and update `src/types.ts` to keep `WorkerEnv` aligned.
 - Run `CI=true npm run db:migrate:local` after creating a new migration to verify clean SQLite/D1 execution.
 
