@@ -97,7 +97,7 @@ async function main() {
     const themes = ['light', 'dark'];
 
     for (const theme of themes) {
-      await chrome.evaluate(`document.querySelector('[data-theme-set="${theme}"]').click();`);
+      await chrome.evaluate(`for (let i = 0; i < 3 && document.documentElement.dataset.themePref !== '${theme}'; i++) document.getElementById('theme-cycle-btn').click();`);
       await chrome.evaluate(`document.getAnimations().forEach((a) => { try { a.finish(); } catch {} });`);
       await new Promise((r) => setTimeout(r, 150));
       for (const tab of tabs) {
@@ -126,7 +126,7 @@ async function main() {
 
     // Check mobile viewport + sign-in modal open
     await chrome.setViewport(390, 844);
-    await chrome.evaluate(`document.querySelector('[data-theme-set="light"]').click();`);
+    await chrome.evaluate(`for (let i = 0; i < 3 && document.documentElement.dataset.themePref !== 'light'; i++) document.getElementById('theme-cycle-btn').click();`);
     await chrome.evaluate(`document.getElementById('tab-season').click();`);
     await chrome.evaluate(`document.getElementById('auth-btn').click();`);
     await chrome.evaluate(`document.getAnimations().forEach((a) => { try { a.finish(); } catch {} });`);

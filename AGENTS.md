@@ -37,13 +37,13 @@ Guardrails, architecture boundaries, and verification rules for AI agents modify
 | `src/hygiene.ts` | Daily cron D1 cleanup for expired tokens, expired sessions, stale rate limits, and 90+ day delivery logs |
 | `src/geocode.ts`, `scripts/lib/geocode.mjs` | Deterministic street geocoder driven by `location.streets` |
 | `src/webpush.ts`, `src/crypto.ts`, `src/types.ts` | RFC 8291 Web Push encryption, Web Crypto primitives, and Worker/D1 TypeScript types |
-| `migrations/` | Sequential Cloudflare D1 SQL migrations (`0001_init.sql` through `0005_resident_privacy_and_invites.sql`) |
+| `migrations/` | Sequential Cloudflare D1 SQL migrations (`0001_init.sql` through `0006_digest_dues_board_inbox.sql`) |
 | `tests/` | Unit tests (`unit.test.mjs`), Worker perf/caching/hygiene tests (`worker.test.ts`), and Miniflare governance tests (`governance.test.mjs`) |
 | `scripts/lint.mjs`, `check-security.mjs`, `check-a11y.mjs` | Automated privacy/CSP/syntax lint, live security/206 smoke tests, and headless Chrome WCAG 2.2 AA checks |
 
 ## Adding schema or Worker bindings
 
-- Add schema changes as a new numbered file in `migrations/` (`0006_<name>.sql`); never edit already-applied migration files.
+- Add schema changes as a new numbered file in `migrations/` (`0007_<name>.sql`); never edit already-applied migration files.
 - MapLibre GL is vendored into `public/shared/` (not installed as a dependency). To upgrade, run `npm run vendor:maplibre -- <version>` and commit `public/shared/*` with the updated `vendored` hashes in `package.json`; `npm run lint` fails if they drift.
 - If you add or rename a binding in `wrangler.example.jsonc`, run `npm run types` and update `src/types.ts` to keep `WorkerEnv` aligned.
 - Run `CI=true npm run db:migrate:local` after creating a new migration to verify clean SQLite/D1 execution.
@@ -64,5 +64,7 @@ Run the full check suite after final edits:
 npm run check
 npx wrangler types -c wrangler.example.jsonc --strict-vars=false --check
 ```
+
+For any change that touches `public/`, `templates/` or page copy, also check it visually: serve the built `public/` folder, take screenshots at 1440, 1024, 768 and 390 px wide in light and dark themes (`scripts/lib/cdp.mjs` can drive headless Chrome), and look at every one for overflow, misalignment and wrapping. Passing tests don't catch layout bugs.
 
 Before committing, verify `git status` and `git diff` contain zero secrets, zero resident PII, zero `.wrangler` or `dist/` artifacts, and that `npm run build` produces no unstaged drift in tracked files.

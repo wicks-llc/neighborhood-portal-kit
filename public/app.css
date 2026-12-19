@@ -445,7 +445,7 @@ html[data-theme="dark"] .theme-btn[aria-pressed="true"] { background: var(--tint
 .pulse-dot { width: 8px; height: 8px; border-radius: 999px; background: #4ADE80; flex-shrink: 0; }
 .pulse-dot.watch { background: #FBBF24; }
 .pulse-dot.alert { background: #F87171; }
-.pulse-mono { font-family: var(--mono); font-size: 0.78rem; color: #FFFFFF; }
+.pulse-mono { font-size: 0.84rem; font-variant-numeric: tabular-nums; color: #FFFFFF; }
 
 /* ATTRIBUTION BAR */
 .attrib-bar { background: var(--tint); border-bottom: 1px solid var(--tint-border); padding: 9px 28px; font-size: 0.84rem; line-height: 1.45; color: var(--body); }
@@ -608,15 +608,18 @@ html[data-theme="dark"] .ra-word.is-now {
 .date-table tr { border-top: 1px solid var(--hair); }
 .date-table tr:first-child { border-top: 0; }
 .date-table td, .date-table th { padding: 13px 10px 13px 0; vertical-align: top; text-align: left; }
-.col-when { width: 88px; font-family: var(--mono); font-size: 0.8rem; font-weight: 700; color: var(--accent); white-space: nowrap; padding-top: 15px !important; }
+.col-when { width: 88px; font-size: 0.82rem; font-weight: 700; color: var(--accent); white-space: nowrap; padding-top: 15px !important; }
 .col-what strong { display: block; font-family: var(--display); font-size: 0.99rem; margin-bottom: 3px; }
 .col-what span { font-size: 0.87rem; color: var(--muted); display: block; line-height: 1.46; }
 .col-cal { width: 122px; max-width: 132px; text-align: right; padding-right: 0 !important; padding-top: 14px !important; }
 .cal-btn { font-size: 0.79rem; font-weight: 600; background: var(--paper); border: 1.5px solid var(--btn-border); border-radius: 6px; padding: 6px 10px; min-height: 34px; cursor: pointer; line-height: 1.25; text-align: center; white-space: normal; }
 .cal-btn:hover { border-color: var(--ink); background: var(--surface-hover); }
-.tba-tag { text-decoration: underline; text-underline-offset: 3px; }
 a.tba-tag { color: var(--link); }
-.tba-tag { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; line-height: 1.25; text-align: center; white-space: normal; max-width: 100%; }
+/* Same shape as .cal-btn so the two actions line up in the date column. */
+.tba-tag { display: inline-block; box-sizing: border-box; max-width: 100%; font-size: 0.79rem; font-weight: 600; color: var(--muted); line-height: 1.25; text-align: center; white-space: normal; }
+a.tba-tag { text-decoration: none; background: var(--paper); border: 1.5px solid var(--btn-border); border-radius: 6px; padding: 6px 10px; min-height: 34px; }
+a.tba-tag::after { content: "\00a0\2192"; }
+a.tba-tag:hover { color: var(--link-hover); border-color: var(--ink); background: var(--surface-hover); }
 
 .phone-list { display: flex; flex-direction: column; }
 .phone-row {
@@ -632,8 +635,8 @@ a.tba-tag { color: var(--link); }
 .phone-org strong { font-size: 0.92rem; font-weight: 600; color: var(--ink); line-height: 1.3; }
 .phone-org small { font-size: 0.79rem; color: var(--muted); line-height: 1.3; margin-top: 1px; }
 .phone-row a {
-  font-family: var(--mono);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: var(--link);
   text-decoration: none;
@@ -1071,7 +1074,12 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   .pulse-item--wx { min-height: 1.38em; align-items: flex-start; }
   .pulse-item--wx .pulse-dot { margin-top: 0.36em; }
   .pulse-group:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 19px; }
-  .pulse-mono { font-size: 0.72rem; white-space: nowrap; }
+  .pulse-mono { font-size: 0.78rem; white-space: nowrap; }
+  .pulse-group:last-child .pulse-item:last-child, .pulse-group:last-child .pulse-sep { display: none; }
+  .pulse-inner { display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 14px !important; }
+  .pulse-group, .pulse-group:first-child, .pulse-group:last-child { display: contents !important; }
+  .pulse-item--wx, .pulse-group:first-child > .pulse-item:first-child { flex-basis: 100%; }
+  .pulse-group:first-child > .pulse-sep { display: none; }
   .attrib-bar { padding: 7px 12px; font-size: 0.76rem; line-height: 1.42; }
   .shell { padding: 14px 10px 48px; }
   .card, .card--tight { padding: 16px 14px; border-radius: 10px; }
@@ -1090,6 +1098,8 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   .date-table td, .date-table th { padding: 2px 0 !important; }
   .resume-follow-btn { left: 50%; right: auto; transform: translateX(-50%); bottom: 16px; }
   .col-cal { text-align: left; margin-top: 8px; width: auto; }
+  .col-cal { max-width: none; }
+  .col-cal .cal-btn, .col-cal .tba-tag { white-space: nowrap; }
   .map-toolbar { padding: 10px 12px; gap: 8px; }
   .map-mode-group { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .mode-btn { min-width: 0; justify-content: center; padding: 6px 6px; font-size: 0.78rem; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1306,7 +1316,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
 
 /* Theme picker lives in the footer, out of the header. */
 .footer-theme { display: inline-flex; align-items: center; gap: 4px; }
-.footer-theme .theme-btn { height: 28px; padding: 0 8px; border-radius: 6px; font-size: 0.78rem; }
+
 
 /* Small "alerts are on" bell beside the account button; replaces the sign-up card once alerts work. */
 .alerts-on-badge { position: relative; width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -1333,4 +1343,11 @@ html[data-theme="light"] .fx-flake { background: rgba(120, 160, 205, 0.75); box-
 @media (prefers-reduced-motion: reduce) {
   .logo-rotor, .brand:hover .logo-rotor { animation: none; }
   .header-fx { display: none; }
+}
+
+/* Contact rows whose action is a web link (not a phone number) may wrap instead of squeezing the name. */
+.phone-row a:not([href^="tel:"]) { white-space: normal; text-align: right; }
+@media (max-width: 680px) {
+  .phone-row:has(a:not([href^="tel:"])) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .phone-row a:not([href^="tel:"]) { text-align: left; }
 }
