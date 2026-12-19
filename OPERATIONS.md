@@ -10,11 +10,20 @@ Each deployment runs on a single Cloudflare Worker configured via `wrangler.json
 |---|---|---|
 | Cloudflare D1 | `DB` (`<slug>-db`) | Private households, residents, sessions, updates, delivery logs, audit log |
 | Static Assets | `ASSETS` (`./public`) | HTML, CSS, JS, MapLibre bundles, WebP icons, WOFF2 fonts, photos, audio |
-| Email Sending | `EMAIL` (`MAIL_FROM`) | Passwordless login codes, access request approvals, update emails |
-| Scheduled Cron | `triggers.crons` (`17 3 * * *`) | Daily pruning of expired auth tokens, expired sessions, stale rate limits, and 90+ day delivery logs |
+| Email Sending | `EMAIL` (`MAIL_FROM`) | Passwordless login codes, access request approvals, update emails, weekly digest, dues reminders |
+| Email Routing | `email()` handler, `BOARD_INBOX_ADDRESS` | Forwards mail for the board address to every active board member and admin |
+| Workflows | `DUES_WORKFLOW` (`DuesReminderWorkflow`) | One instance per dues cycle; sleeps until each reminder and sends it |
+| Scheduled Cron | `triggers.crons` (`17 3 * * *`, `0 14 * * 6`) | Daily: D1 pruning and starting the next dues Workflow. Saturday: weekly digest |
 | Edge Cache | `caches.default` | Caches `/api/telemetry` (10 min fresh + 2 hr stale fallback), `/api/updates`, `/podcast.xml`, and range-sliced MP3s |
 | Worker Secrets | `SESSION_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Cookie HMAC signing and RFC 8291 Web Push encryption |
-| Optional Secrets | `RESEND_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Fallback email sender and optional SMS alerts |
+
+## Weekly digest, dues reminders, and the board inbox
+
+All three run on Cloudflare alone: no mail API, SMS vendor, or scheduler account to hold keys for.
+
+- **Weekly digest.** Turn it on with `digest.enabled` in `site.config.json`. Residents opt in under Alerts. The Saturday cron (`0 14 * * 6` UTC, 9 AM Eastern in winter) emails the past 7 days of updates to opted-in residents with email on. A week with no updates sends nothing. `digest_runs` holds one row per week, so a retried cron can't send twice.
+- **Dues reminders.** Set `duesReminders` in `site.config.json` (`dueMonthDay`, `daysBefore`, `sendHourLocal`, `label`, `note`, optional `payUrl`). The daily cron creates a `dues-YYYY-MM-DD` Workflow instance 3 days before the first reminder. It sleeps until each send time and emails every active resident with email on. `dues_reminder_sends` records each resident per round, so a retried step skips anyone already emailed. Reminders link to the official portal and never state a balance. Check progress with `npx wrangler workflows instances list <worker>-dues-reminders`.
+- **Board inbox.** Set `BOARD_INBOX_ADDRESS` (or `boardInboxAddress` before `npm run setup`), deploy, then in the dashboard go to Email Routing > Routing rules and send that address to this Worker. Mail goes to every active `board` and `admin` resident, so role changes and offboarding update it automatically. Cloudflare only forwards to addresses verified under Email Routing > Destination addresses. A board member who isn't verified gets a notice naming the subject, and if nobody can receive it the sender gets a bounce. `board_inbox_log` keeps subject, size and outcome for 90 days, with the sender stored only as a keyed hash.
 
 ## Quarterly seasonal update
 
@@ -69,8 +78,8 @@ Production traffic and transactional email depend on Cloudflare DNS, Cloudflare 
 3. Verify secret inventory on the Worker (`npx wrangler secret list`):
    - `SESSION_SECRET`: 32+ character hex secret for cookie HMAC verification.
    - `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: P-256 keypair used for browser Web Push (`GET /api/notifications/config` confirms active state without exposing the private key).
-   - Optional `RESEND_API_KEY` and `TWILIO_*` secrets if enabled.
-4. Check `/api/health` after any deployment or domain edit to verify `ok: true`, `db: "ok"`, `pushConfigured`, and `smsConfigured`.
+   - No third-party mail or SMS keys. All email goes through the `EMAIL` binding. If `RESEND_API_KEY` or `TWILIO_*` still appear from an older install, nothing reads them; delete them with `npx wrangler secret delete <NAME>`.
+4. Check `/api/health` after any deployment or domain edit to verify `ok: true`, `db: "ok"`, and `pushConfigured`.
 
 ## D1 backup and recovery drill
 

@@ -984,6 +984,18 @@
     "weatherBarAriaLabel": "Live Cedarville weather and trail conditions",
     "weatherLoadingLabel": "Loading Cedarville weather..."
   },
+  "boardInboxAddress": "board@oakridgecommons.example.org",
+  "digest": {
+    "enabled": true
+  },
+  "duesReminders": {
+    "enabled": true,
+    "label": "Annual HOA dues",
+    "dueMonthDay": "01-01",
+    "daysBefore": [14, 3],
+    "sendHourLocal": 9,
+    "note": "Mailing a check or sending bank bill pay to Oakridge Commons HOA, P.O. Box 142, Cedarville, OH 45314 skips the online card fee. Put your lot number in the memo line."
+  },
   "notifications": {
     "quietStartHour": 21,
     "quietEndHour": 7,

@@ -200,6 +200,31 @@ export interface SiteConfig {
     weatherBarAriaLabel: string;
     weatherLoadingLabel: string;
   };
+  /** Inbound board address routed to this Worker by Email Routing (written to BOARD_INBOX_ADDRESS by setup). */
+  boardInboxAddress?: string;
+  /** Opt-in weekly email summary of the past week's updates (sent by the DIGEST_CRON trigger). */
+  digest?: {
+    enabled: boolean;
+  };
+  /**
+   * Neighbor-run dues reminders, scheduled by a Cloudflare Workflow. They point to the official
+   * portal for balances and payment; the site never holds dues amounts owed or payment details.
+   */
+  duesReminders?: {
+    enabled: boolean;
+    /** Plain-text name used in the subject, e.g. "Annual HOA dues". */
+    label: string;
+    /** Recurring due date as MM-DD, e.g. "01-01". */
+    dueMonthDay: string;
+    /** Days before the due date to email, e.g. [14, 3]. */
+    daysBefore: number[];
+    /** Local hour (site timezone) the reminders go out. */
+    sendHourLocal: number;
+    /** Plain-text note in the body, e.g. how to pay without the card fee. */
+    note: string;
+    /** Where to check a balance or pay. Defaults to officialPortal.accountUrl. */
+    payUrl?: string;
+  };
   notifications: {
     quietStartHour: number;
     quietEndHour: number;

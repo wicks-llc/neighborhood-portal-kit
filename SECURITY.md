@@ -9,7 +9,7 @@ Threat boundaries, authentication controls, audit logging guarantees, and incide
 | Resident names, emails, phones, addresses, coordinates | Private Cloudflare D1 (`DB`) | Never committed |
 | Session hashes, OTP token hashes, push keys, delivery logs | Private Cloudflare D1 (`DB`) | Never committed |
 | Governance audit trail (`admin_audit_log`) | Private Cloudflare D1 (`DB`) | Never committed |
-| Runtime secrets (`SESSION_SECRET`, `VAPID_*`, `RESEND_API_KEY`, `TWILIO_*`) | Cloudflare Worker Secrets and gitignored `.dev.vars` | Never committed |
+| Runtime secrets (`SESSION_SECRET`, `VAPID_*`) | Cloudflare Worker Secrets and gitignored `.dev.vars` | Never committed |
 | Association private overlay (`private/site.config.json`, `private/wrangler.jsonc`, `private/assets/`) | Local gitignored `private/` directory | Never committed |
 | Public template config, UI, sample assets, and code | Git repository (`site.config.json`, `src/`, `templates/`, `public/`) | Reviewed by CI lint before push |
 
@@ -65,7 +65,7 @@ Never place secrets in `wrangler.jsonc`, `site.config.json`, `public/`, or commi
 
 - Rotating `SESSION_SECRET`: invalidates every active browser session cookie immediately (all residents must sign in again via email code). Generate with `openssl rand -hex 32`.
 - Rotating `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: requires residents to re-enable Web Push on their browsers. Rotate only if the private key is suspected compromised.
-- Rotating `RESEND_API_KEY` or `TWILIO_AUTH_TOKEN`: takes effect on the next outbound call without affecting resident sessions.
+- Email has no API key to rotate: the Worker sends through its Cloudflare `send_email` binding.
 
 ## Incident response
 
