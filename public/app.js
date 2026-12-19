@@ -2546,7 +2546,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         html +=
           "<div><strong>Active residents absent from this CSV (" + escapeHtml(String(res.missingFromCsv.length)) + "):</strong>" +
           (canArchive
-            ? ' <span style="color:var(--muted);">Check only confirmed moved-out homes if this is a full Enumerate export.</span>'
+            ? ' <span style="color:var(--muted);">Check only confirmed moved-out homes if this is a full roster export.</span>'
             : ' <span style="color:var(--muted);">Site Admin role required to archive moved-out homes.</span>') +
           '<ul class="adm-diff-list">' +
           res.missingFromCsv
@@ -2564,7 +2564,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             .join("") +
           "</ul>" +
           (canArchive
-            ? '<div class="field-group" style="margin-top:6px;"><label for="adm-import-archive-reason">Offboarding reason (required if any checked)</label><input class="field-input" id="adm-import-archive-reason" placeholder="Moved out per winter Enumerate export"></div>'
+            ? '<div class="field-group" style="margin-top:6px;"><label for="adm-import-archive-reason">Offboarding reason (required if any checked)</label><input class="field-input" id="adm-import-archive-reason" placeholder="Moved out per winter roster export"></div>'
             : "") +
           "</div>";
       }

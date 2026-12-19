@@ -286,6 +286,8 @@ export interface SiteConfig {
     managementEmail: string;
     whoToCall: Array<{
       org: string;
+      /** Optional website URL for the organization name itself. */
+      orgUrl?: string;
       sub: string;
       label: string;
       href: string;

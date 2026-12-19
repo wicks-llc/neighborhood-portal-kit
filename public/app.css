@@ -633,8 +633,10 @@ a.tba-tag:hover { color: var(--link-hover); border-color: var(--ink); background
 .phone-row:last-child { border-bottom: 0; padding-bottom: 2px; }
 .phone-org { display: flex; flex-direction: column; min-width: 0; }
 .phone-org strong { font-size: 0.92rem; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.phone-org strong a { color: inherit; font-weight: inherit; text-decoration: none; white-space: normal; text-align: left; }
+.phone-org strong a:hover { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .phone-org small { font-size: 0.79rem; color: var(--muted); line-height: 1.3; margin-top: 1px; }
-.phone-row a {
+.phone-row > a {
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -643,7 +645,7 @@ a.tba-tag:hover { color: var(--link-hover); border-color: var(--ink); background
   white-space: nowrap;
   text-align: right;
 }
-.phone-row a:hover { color: var(--link-hover); text-decoration: underline; }
+.phone-row > a:hover { color: var(--link-hover); text-decoration: underline; }
 
 .alerts-teaser {
   background: var(--tint);
@@ -1144,6 +1146,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
     color: #0B253C;
     font-family: var(--sans);
   }
+  .print-only-sheet a { color: inherit; text-decoration: none; }
   .po-head {
     display: flex;
     justify-content: space-between;
@@ -1347,8 +1350,8 @@ html[data-theme="light"] .fx-flake { background: rgba(120, 160, 205, 0.75); box-
 }
 
 /* Contact rows whose action is a web link (not a phone number) may wrap instead of squeezing the name. */
-.phone-row a:not([href^="tel:"]) { white-space: normal; text-align: right; }
+.phone-row > a:not([href^="tel:"]) { white-space: normal; text-align: right; }
 @media (max-width: 680px) {
-  .phone-row:has(a:not([href^="tel:"])) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .phone-row a:not([href^="tel:"]) { text-align: left; }
+  .phone-row:has(> a:not([href^="tel:"])) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .phone-row > a:not([href^="tel:"]) { text-align: left; }
 }
