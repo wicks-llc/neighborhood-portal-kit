@@ -515,7 +515,10 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     .map((c, idx) => {
       const ext = c.external ? ' target="_blank" rel="noopener"' : '';
       const orgAttr = c.external ? ` data-i18n="phoneCol${idx}Org"` : '';
-      return `            <div class="phone-row"><span class="phone-org"><strong${orgAttr}>${escapeHtml(c.org)}</strong><small data-i18n="phoneCol${idx}Sub">${escapeHtml(c.sub)}</small></span><a href="${escapeHtml(c.href)}"${ext}>${escapeHtml(c.label)}</a></div>`;
+      const orgInner = c.orgUrl
+        ? `<a href="${escapeHtml(c.orgUrl)}" target="_blank" rel="noopener">${escapeHtml(c.org)}</a>`
+        : escapeHtml(c.org);
+      return `            <div class="phone-row"><span class="phone-org"><strong${orgAttr}>${orgInner}</strong><small data-i18n="phoneCol${idx}Sub">${escapeHtml(c.sub)}</small></span><a href="${escapeHtml(c.href)}"${ext}>${escapeHtml(c.label)}</a></div>`;
     })
     .join('\n');
 
@@ -590,8 +593,10 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   if (config.contacts.managementEmail && !printContacts.some((c) => String(c.label).includes(config.contacts.managementEmail))) {
     printContacts.splice(1, 0, {
       org: `${config.contacts.managementShortName || config.contacts.managementName} Email`,
+      orgUrl: config.contacts.managementUrl,
       sub: 'Payment plans & general HOA questions',
       label: config.contacts.managementEmail,
+      href: `mailto:${config.contacts.managementEmail}`,
     });
   }
   const qrSvgHtml = renderQrSvg(config.origin || 'https://example.org', {
@@ -609,7 +614,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     `    </div>\n` +
     `    <div class="po-head-right">\n` +
     `      <span class="po-sheet-title">Fridge Reference Sheet</span>\n` +
-    `      <span class="po-domain-pill">${escapeHtml(printOriginHost)}</span>\n` +
+    `      <span class="po-domain-pill"><a href="${escapeHtml(config.origin || 'https://example.org')}">${escapeHtml(printOriginHost)}</a></span>\n` +
     `    </div>\n` +
     `  </div>\n` +
     `  <div class="po-sec">\n` +
@@ -634,9 +639,11 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       .map((c) => {
         const cleanVal = String(c.label || '').replace(/\s*↗$/, '');
         const smCls = cleanVal.length > 18 ? ' po-phone-val--sm' : '';
+        const orgHtml = c.orgUrl ? `<a href="${escapeHtml(c.orgUrl)}">${escapeHtml(c.org)}</a>` : escapeHtml(c.org);
+        const valHtml = c.href ? `<a href="${escapeHtml(c.href)}">${escapeHtml(cleanVal)}</a>` : escapeHtml(cleanVal);
         return (
           `      <div class="po-phone-card">\n` +
-          `        <div class="po-phone-top"><span class="po-phone-org">${escapeHtml(c.org)}</span><span class="po-phone-val${smCls}">${escapeHtml(cleanVal)}</span></div>\n` +
+          `        <div class="po-phone-top"><span class="po-phone-org">${orgHtml}</span><span class="po-phone-val${smCls}">${valHtml}</span></div>\n` +
           `        <span class="po-phone-sub">${escapeHtml(c.sub)}</span>\n` +
           `      </div>`
         );
@@ -660,7 +667,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     `    <div class="po-qr-card">\n` +
     `      ${qrSvgHtml}\n` +
     `      <div class="po-qr-copy">\n` +
-    `        <span class="po-qr-domain">${escapeHtml(printOriginHost)}</span>\n` +
+    `        <span class="po-qr-domain"><a href="${escapeHtml(config.origin || 'https://example.org')}">${escapeHtml(printOriginHost)}</a></span>\n` +
     `        <span class="po-qr-sub">Scan for live neighborhood tools</span>\n` +
     `        <ul class="po-qr-list">\n` +
     `          <li>Live local weather &amp; trail wind</li>\n` +

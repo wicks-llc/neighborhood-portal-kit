@@ -87,6 +87,10 @@ export async function handleBoardInboxEmail(message: InboundEmail, env: WorkerEn
 
   const subject = sanitizeHeaderLine(message.headers.get('subject') || '').slice(0, 160);
   const inboxLabel = env.BOARD_INBOX_ADDRESS || inbox;
+  const deliveryNote =
+    forwarded > 0
+      ? `${forwarded} other board ${forwarded === 1 ? 'member' : 'members'} received it.`
+      : 'No board member received it, so the sender got a bounce.';
   for (const rcpt of failedRecipients) {
     await sendEmail(env, {
       to: rcpt,
@@ -96,9 +100,9 @@ export async function handleBoardInboxEmail(message: InboundEmail, env: WorkerEn
         '',
         `Cloudflare only forwards to addresses verified in Email Routing. Ask a site admin to add ${rcpt} under Email Routing > Destination addresses, then click the confirmation link Cloudflare sends you.`,
         '',
-        forwarded > 0 ? `${forwarded} other board ${forwarded === 1 ? 'member' : 'members'} received it.` : 'No board member received it, so the sender got a bounce.',
+        deliveryNote,
       ].join('\n'),
-      html: `<p>Someone wrote to ${escapeHtml(inboxLabel)}${subject ? ` with the subject &ldquo;${escapeHtml(subject)}&rdquo;` : ''}, but Cloudflare wouldn't forward it to this address.</p><p>Cloudflare only forwards to addresses verified in Email Routing. Ask a site admin to add this address under Email Routing &gt; Destination addresses, then click the confirmation link Cloudflare sends you.</p>`,
+      html: `<p>Someone wrote to ${escapeHtml(inboxLabel)}${subject ? ` with the subject &ldquo;${escapeHtml(subject)}&rdquo;` : ''}, but Cloudflare wouldn't forward it to this address.</p><p>Cloudflare only forwards to addresses verified in Email Routing. Ask a site admin to add this address under Email Routing &gt; Destination addresses, then click the confirmation link Cloudflare sends you.</p><p>${escapeHtml(deliveryNote)}</p>`,
     });
   }
 

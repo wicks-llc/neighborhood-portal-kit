@@ -134,6 +134,14 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   // -------------------------------------------------------------------------
   const themeMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  const themeCycle = document.getElementById("theme-cycle-btn");
+  function syncThemeCycleLabel() {
+    if (!themeCycle) return;
+    const cur = document.documentElement.getAttribute("data-theme-pref") || "auto";
+    const label = (document.querySelector('[data-theme-name="' + cur + '"]') || {}).textContent || cur;
+    const out = themeCycle.querySelector("[data-theme-current]");
+    if (out) out.textContent = label;
+  }
   function applyTheme(pref, persist) {
     const valid = pref === "light" || pref === "dark" ? pref : "auto";
     const resolved = valid === "auto" ? (themeMQ && themeMQ.matches ? "dark" : "light") : valid;
@@ -143,25 +151,19 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     document.querySelectorAll("[data-theme-set]").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.themeSet === valid ? "true" : "false");
     });
+    syncThemeCycleLabel();
     if (persist) {
       try { localStorage.setItem(STORAGE_PREFIX + "_theme", valid); } catch (_) {}
     }
     syncMapBasemap();
   }
-  const themeCycle = document.getElementById("theme-cycle-btn");
   if (themeCycle) {
     const order = ["auto", "light", "dark"];
-    const labelFor = (pref) => (document.querySelector('[data-theme-name="' + pref + '"]') || {}).textContent || pref;
-    const sync = () => {
-      const cur = document.documentElement.getAttribute("data-theme-pref") || "auto";
-      themeCycle.querySelector("[data-theme-current]").textContent = labelFor(cur);
-    };
     themeCycle.addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme-pref") || "auto";
       applyTheme(order[(order.indexOf(cur) + 1) % order.length], true);
-      sync();
     });
-    sync();
+    syncThemeCycleLabel();
   }
   document.querySelectorAll("[data-theme-set]").forEach((btn) => {
     btn.addEventListener("click", () => applyTheme(btn.dataset.themeSet, true));
@@ -2544,7 +2546,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         html +=
           "<div><strong>Active residents absent from this CSV (" + escapeHtml(String(res.missingFromCsv.length)) + "):</strong>" +
           (canArchive
-            ? ' <span style="color:var(--muted);">Check only confirmed moved-out homes if this is a full Enumerate export.</span>'
+            ? ' <span style="color:var(--muted);">Check only confirmed moved-out homes if this is a full roster export.</span>'
             : ' <span style="color:var(--muted);">Site Admin role required to archive moved-out homes.</span>') +
           '<ul class="adm-diff-list">' +
           res.missingFromCsv
@@ -2562,7 +2564,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             .join("") +
           "</ul>" +
           (canArchive
-            ? '<div class="field-group" style="margin-top:6px;"><label for="adm-import-archive-reason">Offboarding reason (required if any checked)</label><input class="field-input" id="adm-import-archive-reason" placeholder="Moved out per winter Enumerate export"></div>'
+            ? '<div class="field-group" style="margin-top:6px;"><label for="adm-import-archive-reason">Offboarding reason (required if any checked)</label><input class="field-input" id="adm-import-archive-reason" placeholder="Moved out per winter roster export"></div>'
             : "") +
           "</div>";
       }
@@ -2794,6 +2796,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       const big = document.documentElement.getAttribute("data-size") === "large";
       szBtn.textContent = big ? tr("normalText") : tr("largerText");
     }
+    syncThemeCycleLabel();
 
     // Rebuild synced read-along letter in selected language
     buildSyncedLetter(valid);
