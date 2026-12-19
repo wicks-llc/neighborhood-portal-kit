@@ -748,10 +748,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   });
   const fcPolys = (arr) => ({
     type: "FeatureCollection",
-    features: (arr || []).map((coords) => ({
+    features: (arr || []).map((coords, idx) => ({
       type: "Feature",
       geometry: { type: "Polygon", coordinates: [coords.map(toLngLat)] },
-      properties: {}
+      properties: { idx }
     }))
   });
 
@@ -914,10 +914,20 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     setVis("hoa-hi-alleys", isPub && id === "alleys");
     setVis("hoa-hi-streets", isPub && id === "streets");
     setVis("hoa-hi-median", isPub && (id === "entrance" || id === "median"));
-    setVis("hoa-hi-pond-fill", isPub && id === "pond");
-    setVis("hoa-hi-pond-line", isPub && id === "pond");
-    setVis("hoa-hi-parks-fill", isPub && id === "parks");
-    setVis("hoa-hi-parks-line", isPub && id === "parks");
+    // A site can list one spot per pond or park. Each spot with geoIndex lights only its own
+    // polygon in geo.ponds / geo.woods; a spot without it lights the whole group.
+    const spot = SPOTS[id] || {};
+    const isPondSpot = id === "pond" || spot.liveKind === "pond_rain";
+    const isParkSpot = id === "parks" || spot.liveKind === "parks_soil_air";
+    const polyFilter = Number.isInteger(spot.geoIndex) ? ["==", ["get", "idx"], spot.geoIndex] : null;
+    ["hoa-hi-pond-fill", "hoa-hi-pond-line"].forEach((layer) => {
+      setVis(layer, isPub && isPondSpot);
+      if (mapInstance && mapInstance.getLayer(layer)) mapInstance.setFilter(layer, isPondSpot ? polyFilter : null);
+    });
+    ["hoa-hi-parks-fill", "hoa-hi-parks-line"].forEach((layer) => {
+      setVis(layer, isPub && isParkSpot);
+      if (mapInstance && mapInstance.getLayer(layer)) mapInstance.setFilter(layer, isParkSpot ? polyFilter : null);
+    });
     setVis("hoa-hi-pavilion-fill", isPub && id === "pavilion");
     const isTrailSpot = id === "greenway" || Boolean(SPOTS[id] && SPOTS[id].liveKind === "trail_wind");
     setVis("hoa-hi-greenway", isPub && isTrailSpot);

@@ -37,6 +37,8 @@ export interface SpotConfig {
     | 'outdoor_hours'
     | 'trail_wind'
     | 'home_weather';
+  /** Index into geo.ponds (pond_rain spots) or geo.woods (parks_soil_air spots) to light only that polygon. Lets a site give each pond or park its own button. */
+  geoIndex?: number;
 }
 
 export interface FridgeDateConfig {
