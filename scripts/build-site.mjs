@@ -315,6 +315,9 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     enUi[`${pfx}Title`] = row.title;
     enUi[`${pfx}Desc`] = row.desc;
   });
+  // A site's own tag wording (e.g. "Check the HOA portal") wins over the engine default in English.
+  const customTag = (config.seasonal.fridgeDates || []).find((row) => row.tagLabel)?.tagLabel;
+  if (customTag) enUi.postsInPortal = customTag;
   (config.contacts?.whoToCall || []).forEach((c, i) => {
     enUi[`phoneCol${i}Org`] = c.org;
     enUi[`phoneCol${i}Sub`] = c.sub;
@@ -480,7 +483,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       const k = fridgeKeys[idx] || `fridge${idx}`;
       const calCell = row.icsKey
         ? `<button class="cal-btn" type="button" data-ics="${escapeHtml(row.icsKey)}" data-i18n="addToCal">Add to calendar</button>`
-        : `<span class="tba-tag" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Posts in ${config.officialPortal.name}`)}</span>`;
+        : `<span class="tba-tag" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Check ${config.officialPortal.name}`)}</span>`;
       return (
         `              <tr>\n` +
         `                <th scope="row" class="col-when" data-i18n-html="${k}">${row.whenHtml}</th>\n` +

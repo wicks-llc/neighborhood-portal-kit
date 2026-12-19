@@ -1176,7 +1176,14 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           dragRotate: false,
           pitchWithRotate: false,
           touchPitch: false,
-          scrollZoom: false,
+          // Cooperative gestures: one finger or a plain wheel scrolls the page past the map;
+          // two fingers (or Ctrl/Cmd + scroll) move and zoom it, so the map never traps scrolling.
+          cooperativeGestures: true,
+          locale: {
+            "CooperativeGesturesHandler.WindowsHelpText": tr("mapHelpCtrlScroll") || "Use Ctrl + scroll to zoom the map",
+            "CooperativeGesturesHandler.MacHelpText": tr("mapHelpCmdScroll") || "Use \u2318 + scroll to zoom the map",
+            "CooperativeGesturesHandler.MobileHelpText": tr("mapHelpTwoFingers") || "Use two fingers to move the map"
+          },
           attributionControl: { compact: true }
         });
 

@@ -744,8 +744,7 @@ html[data-theme="dark"] .home-pin {
 .seg-btn { min-height: 34px; padding: 4px 13px; border: 0; background: transparent; font-size: 0.84rem; font-weight: 600; cursor: pointer; color: var(--body); }
 .seg-btn[aria-pressed="true"] { background: var(--tab-active-bg); color: #FFFFFF; }
 .reset-btn { min-height: 34px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); font-size: 0.84rem; font-weight: 600; cursor: pointer; }
-#neighborhood-map { flex: 1; min-height: 520px; background: var(--bg); touch-action: none; overscroll-behavior: contain; }
-#neighborhood-map * { touch-action: none; }
+#neighborhood-map { flex: 1; min-height: 520px; background: var(--bg); }
 .maplibregl-ctrl-group { background: var(--paper) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important; overflow: hidden; }
 .maplibregl-ctrl-group button { width: 32px !important; height: 32px !important; border-color: var(--line) !important; }
 .maplibregl-ctrl-group button:hover { background: var(--tint) !important; }
