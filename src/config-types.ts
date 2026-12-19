@@ -251,6 +251,8 @@ export interface SiteConfig {
   contacts: {
     managementName: string;
     managementShortName: string;
+    /** Optional website; the footer links the management company's name to it. */
+    managementUrl?: string;
     managementPhone: string;
     managementEmail: string;
     whoToCall: Array<{

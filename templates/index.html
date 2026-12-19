@@ -96,14 +96,10 @@
 
     <div class="header-actions">
 {{LANG_MENU_HTML}}
-      <div class="theme-switch" role="group" aria-label="Color theme">
-        <button class="theme-btn" type="button" data-theme-set="auto" aria-pressed="true" data-i18n="themeAuto">Auto</button>
-        <button class="theme-btn" type="button" data-theme-set="light" aria-pressed="false" data-i18n="themeLight">Light</button>
-        <button class="theme-btn" type="button" data-theme-set="dark" aria-pressed="false" data-i18n="themeDark">Dark</button>
-      </div>
-      <button class="btn-ghost" type="button" id="print-sheet-btn">
-        <img class="ico ico--sm" src="/assets/icons/print.webp" width="16" height="16" decoding="async" alt="" aria-hidden="true">
-        <span data-i18n="printSheet">Print sheet</span>
+      <button class="alerts-on-badge" type="button" id="alerts-on-badge" data-nav="alerts" hidden>
+        <img class="ico ico--sm" src="/assets/icons/bell.webp" width="16" height="16" decoding="async" alt="" aria-hidden="true">
+        <span class="alerts-on-check" aria-hidden="true"></span>
+        <span class="sr-only" data-i18n="alertsOnLabel">Alerts are on. Change alert settings</span>
       </button>
       <button class="btn-portal" type="button" id="auth-btn">
         <span class="auth-dot" id="auth-dot" hidden></span>
@@ -180,11 +176,11 @@
 
       <aside class="rail-stack" aria-label="Quick dates and neighborhood contacts">
         <section class="alerts-teaser">
-          <h2 class="alerts-teaser-h"><img class="ico ico--md" src="/assets/icons/bell.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="alertsTeaserTitle">Get alerts at your own pace</span></h2>
-          <p data-i18n="alertsTeaserBody">{{ALERTS_TEASER_BODY}}</p>
-          <div>
-            <button class="btn-portal" type="button" data-nav="alerts" data-i18n="alertsTeaserBtn">Set your alert pace</button>
+          <div class="alerts-teaser-text">
+            <h2 class="alerts-teaser-h"><img class="ico ico--md" src="/assets/icons/bell.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="alertsTeaserTitle">Neighborhood alerts</span></h2>
+            <p data-i18n="alertsTeaserBody">{{ALERTS_TEASER_BODY}}</p>
           </div>
+          <button class="btn-portal" type="button" data-nav="alerts" data-i18n="alertsTeaserBtn">Set up</button>
         </section>
 
         <section class="card card--tight">
@@ -241,10 +237,10 @@
           <span id="dir-banner-text">Private resident directory. Tap any home pin on the map or search neighbors on the right.</span>
         </div>
         <div class="dir-preview-banner" id="map-status-banner" role="status" aria-live="polite" hidden></div>
-        <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
         <div class="map-pills" id="public-pills" role="group" aria-label="Neighborhood locations">
 {{MAP_PILLS_HTML}}
         </div>
+        <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
       </div>
 
       <aside class="map-detail" aria-label="Selected location or neighbor details">
@@ -653,7 +649,8 @@
 
 <footer class="site-footer" id="site-footer">
   <span data-i18n="footerLeft">{{FOOTER_LEFT}}</span>
-  <span class="footer-right-links"><span data-i18n-html="footerRightHtml">{{FOOTER_RIGHT_HTML}}</span> &middot; <a href="/privacy" data-i18n="footerPrivacyLink">Privacy</a> &middot; <button type="button" class="footer-link-btn" data-open-install data-i18n="footerInstallBtn">Add to Home Screen</button></span>
+  <span class="footer-right-links"><span data-i18n-html="footerRightHtml">{{FOOTER_RIGHT_HTML}}</span> &middot; <a href="/privacy" data-i18n="footerPrivacyLink">Privacy</a> &middot; <button type="button" class="footer-link-btn" data-open-install data-i18n="footerInstallBtn">Add to Home Screen</button> &middot; <button type="button" class="footer-link-btn" id="print-sheet-btn" data-i18n="printSheet">Print sheet</button></span>
+  <span class="footer-theme" role="group" aria-labelledby="footer-theme-label"><span id="footer-theme-label" data-i18n="themeLabel">Theme</span> <button class="theme-btn" type="button" data-theme-set="auto" aria-pressed="true" data-i18n="themeAuto">Auto</button><button class="theme-btn" type="button" data-theme-set="light" aria-pressed="false" data-i18n="themeLight">Light</button><button class="theme-btn" type="button" data-theme-set="dark" aria-pressed="false" data-i18n="themeDark">Dark</button></span>
   <span class="footer-oss-note" data-i18n-html="footerOssHtml">Wish your neighborhood had a site like this? Steal the code! It's free and open source on <a href="https://github.com/wicks-llc/neighborhood-portal-kit" target="_blank" rel="noopener">GitHub</a> with starter skills you can hand to your AI assistant to build your own.</span>
 </footer>
 

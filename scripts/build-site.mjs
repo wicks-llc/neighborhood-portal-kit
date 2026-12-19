@@ -345,7 +345,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   enUi.footerRightHtml =
     `Official notices &amp; rules: <a href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener">${escapeHtml(config.officialPortal.name)}</a>` +
     (config.podcast?.enabled ? ` &middot; <a href="/podcast.xml">Podcast RSS</a>` : '') +
-    ` &middot; ${escapeHtml(config.contacts.managementShortName)}: <a href="tel:${escapeHtml(config.contacts.managementPhone.replace(/\D/g, ''))}">${escapeHtml(config.contacts.managementPhone)}</a>`;
+    ` &middot; ${config.contacts.managementUrl ? `<a href="${escapeHtml(config.contacts.managementUrl)}" target="_blank" rel="noopener">${escapeHtml(config.contacts.managementShortName)}</a>` : escapeHtml(config.contacts.managementShortName)}: <a href="tel:${escapeHtml(config.contacts.managementPhone.replace(/\D/g, ''))}">${escapeHtml(config.contacts.managementPhone)}</a>`;
 
   const uiStrings = { en: enUi };
   const letterTranslations = {};
@@ -483,7 +483,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       const k = fridgeKeys[idx] || `fridge${idx}`;
       const calCell = row.icsKey
         ? `<button class="cal-btn" type="button" data-ics="${escapeHtml(row.icsKey)}" data-i18n="addToCal">Add to calendar</button>`
-        : `<span class="tba-tag" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Check ${config.officialPortal.name}`)}</span>`;
+        : `<a class="tba-tag" href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Check ${config.officialPortal.name}`)}</a>`;
       return (
         `              <tr>\n` +
         `                <th scope="row" class="col-when" data-i18n-html="${k}">${row.whenHtml}</th>\n` +

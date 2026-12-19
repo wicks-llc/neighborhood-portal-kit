@@ -1314,31 +1314,22 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           if (mapMode === "directory") renderDirectoryPins();
         }, { passive: false, capture: true });
 
+        // A plain wheel or two-finger trackpad swipe scrolls the page; MapLibre's cooperative
+        // gestures show the "use Cmd/Ctrl + scroll" hint. Only Ctrl/Cmd + wheel (which is also
+        // what a trackpad pinch sends) zooms the map, so the map never traps page scrolling.
         mapContainer.addEventListener("wheel", (e) => {
+          if (!(e.ctrlKey || e.metaKey)) return;
           e.preventDefault();
           e.stopPropagation();
-
-          if (e.ctrlKey || e.metaKey) {
-            if (inSafariGesture) return;
-            const delta = -e.deltaY * 0.012;
-            if (!delta) return;
-            const anchor = clientPointToLngLat(e.clientX, e.clientY);
-            mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + delta), { around: anchor, duration: 0 });
-            clearTimeout(wheelZoomTimer);
-            wheelZoomTimer = setTimeout(() => {
-              if (mapMode === "directory") renderDirectoryPins();
-            }, 120);
-            return;
-          }
-
-          const isDiscreteMouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 60 && Math.abs(e.deltaY) % 40 === 0);
-          if (isDiscreteMouseWheel) {
-            const step = e.deltaY < 0 ? 0.65 : -0.65;
-            const anchor = clientPointToLngLat(e.clientX, e.clientY);
-            mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + step), { around: anchor, duration: 180 });
-          } else {
-            mapInstance.panBy([e.deltaX, e.deltaY], { duration: 0 });
-          }
+          if (inSafariGesture) return;
+          const delta = -e.deltaY * 0.012;
+          if (!delta) return;
+          const anchor = clientPointToLngLat(e.clientX, e.clientY);
+          mapInstance.zoomTo(clampZoom(mapInstance.getZoom() + delta), { around: anchor, duration: 0 });
+          clearTimeout(wheelZoomTimer);
+          wheelZoomTimer = setTimeout(() => {
+            if (mapMode === "directory") renderDirectoryPins();
+          }, 120);
         }, { passive: false, capture: true });
 
         renderPublicPins();
@@ -1895,7 +1886,17 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
   syncInstallUi();
 
+  // Alerts count as "on" when email is enabled or this resident has at least one push device.
+  function syncAlertsIndicator() {
+    const p = authState && authState.authenticated ? authState.prefs : null;
+    const on = Boolean(p && (p.emailEnabled || (p.pushEnabled && p.pushDeviceCount > 0)));
+    const badge = document.getElementById("alerts-on-badge");
+    if (badge) badge.hidden = !on;
+    document.querySelectorAll(".alerts-teaser").forEach((el) => { el.hidden = on; });
+  }
+
   function syncAlertsUi() {
+    syncAlertsIndicator();
     const outBanner = document.getElementById("alerts-signed-out-banner");
     const inBadge = document.getElementById("alerts-signed-in-badge");
     const inText = document.getElementById("alerts-signed-in-text");

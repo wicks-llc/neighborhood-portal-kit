@@ -614,6 +614,8 @@ html[data-theme="dark"] .ra-word.is-now {
 .col-cal { width: 122px; max-width: 132px; text-align: right; padding-right: 0 !important; padding-top: 14px !important; }
 .cal-btn { font-size: 0.79rem; font-weight: 600; background: var(--paper); border: 1.5px solid var(--btn-border); border-radius: 6px; padding: 6px 10px; min-height: 34px; cursor: pointer; line-height: 1.25; text-align: center; white-space: normal; }
 .cal-btn:hover { border-color: var(--ink); background: var(--surface-hover); }
+.tba-tag { text-decoration: underline; text-underline-offset: 3px; }
+a.tba-tag { color: var(--link); }
 .tba-tag { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; line-height: 1.25; text-align: center; white-space: normal; max-width: 100%; }
 
 .phone-list { display: flex; flex-direction: column; }
@@ -644,13 +646,15 @@ html[data-theme="dark"] .ra-word.is-now {
   background: var(--tint);
   border: 1px solid var(--tint-border);
   border-radius: 12px;
-  padding: 20px 22px;
+  padding: 12px 14px;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
 }
+.alerts-teaser-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.alerts-teaser .btn-portal { flex-shrink: 0; }
 .alerts-teaser h3, .alerts-teaser-h { font-family: var(--display); font-size: 1.05rem; font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; }
-.alerts-teaser p { font-size: 0.9rem; color: var(--body); line-height: 1.52; }
+.alerts-teaser p { font-size: 0.84rem; color: var(--body); line-height: 1.4; }
 
 /* TAB 2: MAP & DIRECTORY */
 .map-shell { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 430px; min-height: calc(100dvh - 190px); box-shadow: 0 2px 12px rgba(15, 35, 55, 0.05); }
@@ -754,7 +758,7 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib { background: rgba(11, 25, 39, 0
 html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !important; }
 .hoa-pin { cursor: pointer; }
 
-.map-pills { padding: 11px 16px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; max-width: 100%; }
+.map-pills { padding: 11px 16px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; max-width: 100%; }
 .pill-btn { min-height: 34px; padding: 4px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--paper); font-size: 0.82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .pill-btn[aria-pressed="true"] { background: var(--tab-active-bg); color: #FFFFFF; border-color: var(--tab-active-bg); }
 .swatch { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
@@ -1299,3 +1303,14 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   .ra-sent.is-active { outline: 1px solid Highlight; }
   .ra-word.is-now { background: Highlight; color: HighlightText; forced-color-adjust: none; }
 }
+
+/* Theme picker lives in the footer, out of the header. */
+.footer-theme { display: inline-flex; align-items: center; gap: 4px; }
+.footer-theme .theme-btn { height: 28px; padding: 0 8px; border-radius: 6px; font-size: 0.78rem; }
+
+/* Small "alerts are on" bell beside the account button; replaces the sign-up card once alerts work. */
+.alerts-on-badge { position: relative; width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.alerts-on-badge[hidden] { display: none; }
+.alerts-on-badge:hover { border-color: var(--link); }
+.alerts-on-check { position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 999px; background: #15803D; border: 1.5px solid var(--paper); }
+@media (max-width: 680px) { .alerts-on-badge { width: 34px; height: 34px; min-height: 34px; } }
