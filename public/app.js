@@ -202,10 +202,12 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   // -------------------------------------------------------------------------
   const tabs = Array.from(document.querySelectorAll("[data-tab]"));
   const panels = Array.from(document.querySelectorAll("[data-panel]"));
+  let currentTab = "season";
   function showTab(id, pushHash, focusTab) {
     if (id === "admin" && (!authState.authenticated || (authState.resident.role !== "admin" && authState.resident.role !== "board"))) {
       id = "season";
     }
+    currentTab = id;
     tabs.forEach((t) => {
       const active = t.dataset.tab === id;
       t.setAttribute("aria-selected", active ? "true" : "false");
@@ -219,7 +221,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       setTimeout(() => { if (mapInstance) mapInstance.resize(); }, 60);
     }
     if (id === "admin") loadAdminOverview();
-    if (id !== "season" && resumeFollowBtn) resumeFollowBtn.hidden = true;
+    if (typeof syncAudioMiniBar === "function") syncAudioMiniBar();
   }
   tabs.forEach((t) => {
     t.addEventListener("click", () => showTab(t.dataset.tab, true, false));
@@ -289,6 +291,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const letterBodyEl = document.getElementById("letter-body");
   const followBtn = document.getElementById("follow-toggle");
   const resumeFollowBtn = document.getElementById("resume-follow-btn");
+  const listenBoxEl = document.querySelector(".listen-box");
+  const audioMiniBar = document.getElementById("audio-mini-bar");
+  const miniPauseBtn = document.getElementById("mini-pause-btn");
+  const miniClockEl = document.getElementById("mini-clock");
   const siteHeaderEl = document.getElementById("site-header");
 
   const prefersReducedMotion = () => Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -296,19 +302,49 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
 
   let followEnabled = true;
   let userDetached = false;
+  let listenBoxInView = true;
   let autoScrollingUntil = 0;
   let activeSentId = null;
-  let activeWordEl = null;
   let rafId = null;
   let raWordNodes = [];
   let raSentNodes = [];
+
+  function syncAudioMiniBar() {
+    if (!audioMiniBar) return;
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    const showBar = isPlaying && (!listenBoxInView || currentTab !== "season");
+    audioMiniBar.hidden = !showBar;
+    if (resumeFollowBtn) {
+      resumeFollowBtn.hidden = !(isPlaying && currentTab === "season" && userDetached);
+    }
+  }
+
+  function syncAudioNoteCopy() {
+    const audioNoteEl = document.getElementById("audio-meta-note");
+    if (!audioNoteEl) return;
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    if (currentLang === "en") {
+      audioNoteEl.textContent = isPlaying ? tr("audioNotePlaying") : tr("audioNoteEn");
+    } else {
+      audioNoteEl.textContent = tr("audioNoteTranslated");
+    }
+  }
+
+  if (listenBoxEl && typeof IntersectionObserver === "function") {
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0]) {
+        listenBoxInView = entries[0].isIntersecting;
+        syncAudioMiniBar();
+      }
+    }, { threshold: 0.15 });
+    io.observe(listenBoxEl);
+  }
 
   function buildSyncedLetter(lang) {
     if (!letterBodyEl) return;
     raWordNodes = [];
     raSentNodes = [];
     activeSentId = null;
-    activeWordEl = null;
     letterBodyEl.innerHTML = "";
 
     if (lang === "en" || !LETTER_TRANSLATIONS[lang]) {
@@ -323,39 +359,93 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             sSpan.className = "ra-sent";
             sSpan.dataset.s = String(sent.s);
             sSpan.dataset.e = String(sent.e);
-            sSpan.tabIndex = 0;
             raSentNodes.push({ id: sent.id, s: sent.s, e: sent.e, el: sSpan });
           }
           if (sent.html) {
             sSpan.innerHTML = sent.html;
           } else {
-            sent.w.forEach((w, wIdx) => {
-              if (wIdx > 0) sSpan.appendChild(document.createTextNode(" "));
-              const wSpan = document.createElement("span");
-              if (w.s !== undefined) {
-                wSpan.className = "ra-word";
-                wSpan.dataset.s = String(w.s);
-                wSpan.dataset.e = String(w.e);
-                raWordNodes.push({ s: w.s, e: w.e, el: wSpan, sid: sent.id });
-              }
+            // Group consecutive words sharing the same link href or bold styling into a single
+            // semantic <a> or <strong> element so multi-word links keep one continuous underline,
+            // one tap target, and one visited/focus state while preserving word-level highlighting.
+            const words = sent.w || [];
+            let i = 0;
+            while (i < words.length) {
+              if (i > 0) sSpan.appendChild(document.createTextNode(" "));
+              const w = words[i];
               const f = w.f || {};
+
               if (f.href) {
+                const href = f.href;
+                const ext = Boolean(f.ext);
                 const a = document.createElement("a");
-                a.href = f.href;
-                if (f.ext) { a.target = "_blank"; a.rel = "noopener"; }
-                a.textContent = w.t;
-                wSpan.appendChild(a);
-                if (f.punctAfter) wSpan.appendChild(document.createTextNode(f.punctAfter));
+                a.href = href;
+                if (ext) { a.target = "_blank"; a.rel = "noopener"; }
+                let trailingPunct = "";
+                let j = i;
+                while (j < words.length) {
+                  const cw = words[j];
+                  const cf = cw.f || {};
+                  if (cf.href !== href || Boolean(cf.ext) !== ext) break;
+                  if (j > i) a.appendChild(document.createTextNode(" "));
+                  const wSpan = document.createElement("span");
+                  if (cw.s !== undefined) {
+                    wSpan.className = "ra-word";
+                    wSpan.dataset.s = String(cw.s);
+                    wSpan.dataset.e = String(cw.e);
+                    raWordNodes.push({ s: cw.s, e: cw.e, el: wSpan, sid: sent.id });
+                  }
+                  wSpan.textContent = cw.t;
+                  a.appendChild(wSpan);
+                  j++;
+                  if (cf.punctAfter) {
+                    trailingPunct = cf.punctAfter;
+                    break;
+                  }
+                }
+                sSpan.appendChild(a);
+                if (trailingPunct) sSpan.appendChild(document.createTextNode(trailingPunct));
+                i = j;
               } else if (f.b) {
                 const strong = document.createElement("strong");
-                strong.textContent = w.t;
-                wSpan.appendChild(strong);
-                if (f.punctAfter) wSpan.appendChild(document.createTextNode(f.punctAfter));
+                let trailingPunct = "";
+                let j = i;
+                while (j < words.length) {
+                  const cw = words[j];
+                  const cf = cw.f || {};
+                  if (cf.href || !cf.b) break;
+                  if (j > i) strong.appendChild(document.createTextNode(" "));
+                  const wSpan = document.createElement("span");
+                  if (cw.s !== undefined) {
+                    wSpan.className = "ra-word";
+                    wSpan.dataset.s = String(cw.s);
+                    wSpan.dataset.e = String(cw.e);
+                    raWordNodes.push({ s: cw.s, e: cw.e, el: wSpan, sid: sent.id });
+                  }
+                  wSpan.textContent = cw.t;
+                  strong.appendChild(wSpan);
+                  j++;
+                  if (cf.punctAfter) {
+                    trailingPunct = cf.punctAfter;
+                    break;
+                  }
+                }
+                sSpan.appendChild(strong);
+                if (trailingPunct) sSpan.appendChild(document.createTextNode(trailingPunct));
+                i = j;
               } else {
+                const wSpan = document.createElement("span");
+                if (w.s !== undefined) {
+                  wSpan.className = "ra-word";
+                  wSpan.dataset.s = String(w.s);
+                  wSpan.dataset.e = String(w.e);
+                  raWordNodes.push({ s: w.s, e: w.e, el: wSpan, sid: sent.id });
+                }
                 wSpan.textContent = w.t;
+                sSpan.appendChild(wSpan);
+                if (f.punctAfter) sSpan.appendChild(document.createTextNode(f.punctAfter));
+                i++;
               }
-              sSpan.appendChild(wSpan);
-            });
+            }
           }
           p.appendChild(sSpan);
         });
@@ -376,7 +466,6 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             sSpan.className = "ra-sent";
             sSpan.dataset.s = String(cue[0]);
             sSpan.dataset.e = String(cue[1]);
-            sSpan.tabIndex = 0;
             raSentNodes.push({ id: seg.id, s: cue[0], e: cue[1], el: sSpan });
           }
           p.appendChild(sSpan);
@@ -390,7 +479,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   function seekToTimestamp(sec) {
     if (!isFinite(sec)) return;
     userDetached = false;
-    if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+    syncAudioMiniBar();
     const target = Math.max(0, sec + 0.01);
     const startPlay = () => {
       audio.currentTime = target;
@@ -409,7 +498,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
 
   if (letterBodyEl) {
+    // Only allow tap-to-jump while audio is already playing so resting a thumb or scrolling
+    // on mobile/tablet never ambushes a reader with sudden audio playback.
     letterBodyEl.addEventListener("click", (e) => {
+      if (!audio || audio.paused) return;
       if (e.target.closest("a")) return;
       const wordEl = e.target.closest(".ra-word");
       const sentEl = e.target.closest(".ra-sent");
@@ -418,6 +510,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       seekToTimestamp(parseFloat(targetEl.dataset.s));
     });
     letterBodyEl.addEventListener("keydown", (e) => {
+      if (!audio || audio.paused) return;
       if (e.key !== "Enter" && e.key !== " ") return;
       if (e.target.closest("a")) return;
       const sentEl = e.target.closest(".ra-sent");
@@ -439,33 +532,40 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     if (!force && rect.top >= topBound && rect.bottom <= bottomBound) return;
     const desiredTop = Math.max(headerH + 48, window.innerHeight * 0.34);
     const targetY = Math.max(0, window.scrollY + rect.top - desiredTop);
-    autoScrollingUntil = performance.now() + 850;
+    autoScrollingUntil = performance.now() + 900;
     window.scrollTo({ top: targetY, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
 
-  function markUserDetached() {
+  // Immediately surrender auto-scroll whenever the user initiates any manual scroll gesture so
+  // read-along never fights a reader trying to scroll up to Pause or browse the page.
+  function detachFollowOnUserScroll() {
     if (!audio || audio.paused || !followEnabled) return;
     if (performance.now() < autoScrollingUntil) return;
-    const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
-    if (!activeSentObj) return;
-    const rect = activeSentObj.el.getBoundingClientRect();
-    const offscreen = rect.bottom < 80 || rect.top > window.innerHeight - 60;
-    if (offscreen && !userDetached) {
+    if (!userDetached) {
       userDetached = true;
-      if (resumeFollowBtn) resumeFollowBtn.hidden = false;
+      syncAudioMiniBar();
     }
   }
-  window.addEventListener("wheel", () => {
-    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil) {
-      setTimeout(markUserDetached, 120);
+  window.addEventListener("wheel", detachFollowOnUserScroll, { passive: true });
+  window.addEventListener("touchmove", detachFollowOnUserScroll, { passive: true });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "PageUp" || e.key === "PageDown" || e.key === "Home" || e.key === "End") {
+      detachFollowOnUserScroll();
+    }
+  });
+  let lastManualScrollY = window.scrollY || 0;
+  window.addEventListener("scroll", () => {
+    const curY = window.scrollY || 0;
+    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil && Math.abs(curY - lastManualScrollY) > 6) {
+      detachFollowOnUserScroll();
+    }
+    lastManualScrollY = curY;
+    if (listenBoxEl && typeof IntersectionObserver !== "function") {
+      const r = listenBoxEl.getBoundingClientRect();
+      listenBoxInView = r.bottom > 0 && r.top < window.innerHeight;
+      syncAudioMiniBar();
     }
   }, { passive: true });
-  window.addEventListener("touchmove", () => {
-    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil) {
-      setTimeout(markUserDetached, 120);
-    }
-  }, { passive: true });
-  window.addEventListener("scroll", markUserDetached, { passive: true });
 
   if (followBtn) {
     followBtn.addEventListener("click", () => {
@@ -474,11 +574,17 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
       if (followEnabled) {
         userDetached = false;
-        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
         const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
         if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
-      } else if (resumeFollowBtn) {
-        resumeFollowBtn.hidden = true;
+      }
+      syncAudioMiniBar();
+    });
+  }
+  if (miniPauseBtn) {
+    miniPauseBtn.addEventListener("click", () => {
+      if (audio && !audio.paused) {
+        audio.pause();
+        announce(tr("pause"));
       }
     });
   }
@@ -490,19 +596,19 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         followBtn.setAttribute("aria-pressed", "true");
         followBtn.textContent = tr("followOn");
       }
-      resumeFollowBtn.hidden = true;
+      syncAudioMiniBar();
       const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
       if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
     });
   }
 
   function syncReadAlong(t, allowScroll) {
-    const isPlayingOrMid = Boolean(audio && (!audio.paused || (t > 0.05 && (!isFinite(audio.duration) || t < audio.duration - 0.1))));
-    if (letterBodyEl) letterBodyEl.classList.toggle("is-playing", isPlayingOrMid);
+    const isActivelyPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    if (letterBodyEl) letterBodyEl.classList.toggle("is-playing", isActivelyPlaying);
 
-    // Intro cue banner during 1.45s -> 13.45s
+    // Intro cue banner during intro while actively playing
     if (introCueEl) {
-      if (isPlayingOrMid && t >= INTRO_CUE.start && t <= INTRO_CUE.end) {
+      if (isActivelyPlaying && t >= INTRO_CUE.start && t <= INTRO_CUE.end) {
         introCueEl.textContent = INTRO_CUE.text[currentLang] || INTRO_CUE.text.en;
         introCueEl.hidden = false;
       } else {
@@ -510,9 +616,9 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       }
     }
 
-    // Find active sentence (keep tiny lookahead grace of 0.08s so pauses feel natural)
+    // Find active sentence only while actively playing (pausing clears frozen highlights)
     let matchedSent = null;
-    if (isPlayingOrMid) {
+    if (isActivelyPlaying) {
       for (let i = 0; i < raSentNodes.length; i++) {
         const s = raSentNodes[i];
         if (t >= s.s - 0.06 && t <= s.e + 0.45) {
@@ -525,18 +631,18 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     activeSentId = matchedSent ? matchedSent.id : null;
     raSentNodes.forEach((s) => {
       s.el.classList.toggle("is-active", s.id === activeSentId);
+      if (isActivelyPlaying) s.el.tabIndex = 0;
+      else s.el.removeAttribute("tabindex");
     });
 
-    // Word-level highlighting in English
-    let matchedWord = null;
-    if (currentLang === "en" && isPlayingOrMid) {
+    // Word-level highlighting in English (only while actively playing)
+    if (currentLang === "en" && isActivelyPlaying) {
       for (let i = 0; i < raWordNodes.length; i++) {
         const w = raWordNodes[i];
         const isNow = t >= w.s - 0.04 && t <= w.e + 0.06;
         const isPast = t > w.e + 0.06;
         w.el.classList.toggle("is-now", isNow);
         w.el.classList.toggle("is-past", isPast && w.sid === activeSentId);
-        if (isNow) matchedWord = w;
       }
     } else if (raWordNodes.length) {
       raWordNodes.forEach((w) => {
@@ -544,10 +650,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       });
     }
 
-    if (allowScroll && matchedSent && (activeSentId !== prevSentId || (matchedWord && matchedWord.el !== activeWordEl))) {
-      scrollIntoReadingBand(matchedWord ? matchedWord.el : matchedSent.el, false);
+    // Auto-scroll only on sentence transitions (never on every word tick)
+    if (allowScroll && isActivelyPlaying && matchedSent && activeSentId !== prevSentId) {
+      scrollIntoReadingBand(matchedSent.el, false);
     }
-    activeWordEl = matchedWord ? matchedWord.el : null;
   }
 
   function startRafSync() {
@@ -571,7 +677,9 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const rawCur = audio.currentTime || 0;
     const dur = fmt(rawDur);
     const cur = fmt(rawCur);
-    clk.textContent = cur + " / " + dur;
+    const clockStr = cur + " / " + dur;
+    clk.textContent = clockStr;
+    if (miniClockEl) miniClockEl.textContent = clockStr;
     if (bar) {
       bar.setAttribute("aria-valuemax", String(Math.round(rawDur)));
       bar.setAttribute("aria-valuenow", String(Math.round(rawCur)));
@@ -583,12 +691,22 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     audio.addEventListener("play", () => {
       playIco.setAttribute("href", "#ico-pause");
       playLbl.textContent = tr("pause");
+      playBtn.classList.add("is-playing");
+      if (followBtn) followBtn.hidden = false;
+      syncAudioNoteCopy();
+      syncAudioMiniBar();
       startRafSync();
     });
     audio.addEventListener("pause", () => {
       playIco.setAttribute("href", "#ico-play");
       if (!audio.ended) playLbl.textContent = tr("listen");
+      playBtn.classList.remove("is-playing");
+      if (followBtn) followBtn.hidden = true;
+      userDetached = false;
       if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      syncAudioNoteCopy();
+      syncAudioMiniBar();
+      syncReadAlong(audio.currentTime || 0, false);
     });
     audio.addEventListener("timeupdate", () => {
       if (isFinite(audio.duration) && audio.duration > 0) {
@@ -599,14 +717,17 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     });
     audio.addEventListener("seeked", () => {
       renderClock();
-      syncReadAlong(audio.currentTime || 0, true);
+      syncReadAlong(audio.currentTime || 0, !audio.paused);
     });
     audio.addEventListener("ended", () => {
       playIco.setAttribute("href", "#ico-play");
       playLbl.textContent = tr("replay");
+      playBtn.classList.remove("is-playing");
+      if (followBtn) followBtn.hidden = true;
       fill.style.width = "100%";
       userDetached = false;
-      if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+      syncAudioNoteCopy();
+      syncAudioMiniBar();
       syncReadAlong(audio.duration || DEFAULT_DURATION_SEC, false);
     });
     playBtn.addEventListener("click", () => {
@@ -614,7 +735,6 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         audio.playbackRate = getPlaybackSpeed();
         if (audio.ended) audio.currentTime = 0;
         userDetached = false;
-        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
         audio.play().catch(() => {});
       } else {
         audio.pause();
@@ -976,6 +1096,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     c.href = s.contactHref;
     document.getElementById("p-detail").innerHTML = s.detailHtml;
     document.getElementById("p-season").textContent = s.season;
+    const spotDirCta = document.getElementById("spot-dir-cta");
+    if (spotDirCta) spotDirCta.hidden = !(authState.authenticated && id === "home");
     renderLiveForSpot(id);
     updateSpotHighlight(id);
     document.querySelectorAll("[data-pick]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pick === id ? "true" : "false"));
@@ -1111,6 +1233,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("dir-all-chip").textContent = "All (" + directoryHomes.length + ")";
       subCount.textContent = directoryHomes.length + " opted-in neighbors · " + mappedCount + " pinned on the map";
       subCount.hidden = false;
+      syncDirectoryBadge(directoryHomes.length);
       renderDirectoryPins();
       renderDirectoryList();
     } catch (err) {
@@ -1236,6 +1359,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           if (!styleLoaded) applyLocalFallbackStyle();
         }, 6000);
 
+        const mapLoadingOverlay = document.getElementById("map-loading-overlay");
+        const hideMapLoadingOverlay = () => {
+          if (mapLoadingOverlay) mapLoadingOverlay.hidden = true;
+        };
+        setTimeout(hideMapLoadingOverlay, 3500);
         mapInstance.on("style.load", () => {
           styleLoaded = true;
           clearTimeout(styleTimeout);
@@ -1245,9 +1373,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         mapInstance.on("load", () => {
           styleLoaded = true;
           clearTimeout(styleTimeout);
+          hideMapLoadingOverlay();
           ensureGeoOverlays();
           collapseMapAttribution();
         });
+        mapInstance.on("idle", hideMapLoadingOverlay);
         mapInstance.on("error", (ev) => {
           if (!styleLoaded || (ev && ev.error && /style|sprite|glyph|tile/i.test(String(ev.error.message || "")))) {
             if (!styleLoaded) applyLocalFallbackStyle();
@@ -1404,8 +1534,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const bgLandmarks = [
     document.getElementById("site-header"),
     document.querySelector(".pulse-bar"),
+    document.getElementById("attrib-bar"),
     document.getElementById("main-content"),
-    document.getElementById("site-footer")
+    document.getElementById("site-footer"),
+    document.getElementById("audio-mini-bar")
   ].filter(Boolean);
   let lastFocusedBeforeModal = null;
 
@@ -1553,6 +1685,28 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   document.getElementById("edit-my-home-btn").addEventListener("click", () => openAuthModal("profile"));
   document.getElementById("auth-modal-close").addEventListener("click", closeAuthModal);
   authModal.addEventListener("click", (e) => { if (e.target === authModal) closeAuthModal(); });
+  // Keep focused modal inputs above iPad/iPhone software keyboards
+  authModal.addEventListener("focusin", (e) => {
+    const field = e.target && e.target.closest("input, textarea, select");
+    if (!field) return;
+    setTimeout(() => {
+      try { field.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+    }, 220);
+  });
+  function formatUsPhoneInput(el) {
+    if (!el) return;
+    const raw = (el.value || "").trim();
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length === 10) {
+      el.value = digits.slice(0, 3) + "-" + digits.slice(3, 6) + "-" + digits.slice(6);
+    } else if (digits.length === 11 && digits[0] === "1") {
+      el.value = digits.slice(1, 4) + "-" + digits.slice(4, 7) + "-" + digits.slice(7);
+    }
+  }
+  ["prof-phone", "req-phone"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("blur", () => formatUsPhoneInput(el));
+  });
   document.getElementById("show-req-access-btn").addEventListener("click", () => openAuthModal("request"));
   document.getElementById("back-to-login-btn").addEventListener("click", () => openAuthModal("login"));
 
@@ -1724,20 +1878,26 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const installModalClose = document.getElementById("install-modal-close");
   const installTabIos = document.getElementById("install-tab-ios");
   const installTabAndroid = document.getElementById("install-tab-android");
+  const installTabDesktop = document.getElementById("install-tab-desktop");
   const installViewIos = document.getElementById("install-view-ios");
   const installViewAndroid = document.getElementById("install-view-android");
+  const installViewDesktop = document.getElementById("install-view-desktop");
   const installContextEl = document.getElementById("install-modal-context");
   const installIosWarn = document.getElementById("install-ios-safari-warn");
   const installNativeBox = document.getElementById("install-android-native-box");
+  const installDesktopNativeBox = document.getElementById("install-desktop-native-box");
   const installModalStatus = document.getElementById("install-modal-status");
   let deferredInstallPrompt = null;
   let lastFocusedBeforeInstall = null;
 
+  function isIpadBrowser() {
+    const ua = navigator.userAgent || "";
+    return /iPad/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
   function isAppleMobileBrowser() {
     const ua = navigator.userAgent || "";
-    const isIosUa = /iPad|iPhone|iPod/i.test(ua);
-    const isIpadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-    return isIosUa || isIpadOs;
+    return /iPhone|iPod/i.test(ua) || isIpadBrowser();
   }
 
   function isIosNonSafari() {
@@ -1758,13 +1918,16 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
 
   function setInstallPlatform(os) {
-    const showAndroid = os === "android";
-    if (installTabIos) installTabIos.setAttribute("aria-pressed", showAndroid ? "false" : "true");
-    if (installTabAndroid) installTabAndroid.setAttribute("aria-pressed", showAndroid ? "true" : "false");
-    if (installViewIos) installViewIos.hidden = showAndroid;
-    if (installViewAndroid) installViewAndroid.hidden = !showAndroid;
-    if (installIosWarn) installIosWarn.hidden = showAndroid || !isIosNonSafari();
-    if (installNativeBox) installNativeBox.hidden = !showAndroid || !deferredInstallPrompt;
+    const mode = os === "android" ? "android" : os === "desktop" ? "desktop" : "ios";
+    if (installTabIos) installTabIos.setAttribute("aria-pressed", mode === "ios" ? "true" : "false");
+    if (installTabAndroid) installTabAndroid.setAttribute("aria-pressed", mode === "android" ? "true" : "false");
+    if (installTabDesktop) installTabDesktop.setAttribute("aria-pressed", mode === "desktop" ? "true" : "false");
+    if (installViewIos) installViewIos.hidden = mode !== "ios";
+    if (installViewAndroid) installViewAndroid.hidden = mode !== "android";
+    if (installViewDesktop) installViewDesktop.hidden = mode !== "desktop";
+    if (installIosWarn) installIosWarn.hidden = mode !== "ios" || !isIosNonSafari();
+    if (installNativeBox) installNativeBox.hidden = mode !== "android" || !deferredInstallPrompt;
+    if (installDesktopNativeBox) installDesktopNativeBox.hidden = mode !== "desktop" || !deferredInstallPrompt;
   }
 
   function syncInstallUi() {
@@ -1776,16 +1939,19 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     if (actions) actions.hidden = installed;
     if (btn && !installed) {
       if (deferredInstallPrompt) {
-        btn.textContent = "Install app (1 tap)";
+        btn.textContent = "Install app (1 click)";
+      } else if (isIpadBrowser()) {
+        btn.textContent = "Add to iPad";
       } else if (isAppleMobileBrowser()) {
-        btn.textContent = "Add to iPhone / iPad";
+        btn.textContent = "Add to iPhone";
       } else if (isAndroidBrowser()) {
         btn.textContent = "Add to Android";
       } else {
-        btn.textContent = tr("installAppBtn") || "Install on phone";
+        btn.textContent = tr("installAppBtn") || "Add to Home Screen";
       }
     }
     if (installNativeBox) installNativeBox.hidden = !deferredInstallPrompt || (installViewAndroid && installViewAndroid.hidden);
+    if (installDesktopNativeBox) installDesktopNativeBox.hidden = !deferredInstallPrompt || (installViewDesktop && installViewDesktop.hidden);
   }
 
   async function triggerNativeInstall() {
@@ -1823,7 +1989,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         installContextEl.hidden = true;
       }
     }
-    const preferredOs = o.os || (isAndroidBrowser() || deferredInstallPrompt ? "android" : "ios");
+    const preferredOs = o.os || (isAppleMobileBrowser() ? "ios" : isAndroidBrowser() ? "android" : "desktop");
     setInstallPlatform(preferredOs);
     installModal.hidden = false;
     bgLandmarks.forEach((el) => { el.inert = true; });
@@ -1864,6 +2030,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const installNativeTrigger = document.getElementById("install-native-trigger-btn");
   if (installNativeTrigger) {
     installNativeTrigger.addEventListener("click", () => { triggerNativeInstall(); });
+  }
+  const installDesktopTrigger = document.getElementById("install-desktop-trigger-btn");
+  if (installDesktopTrigger) {
+    installDesktopTrigger.addEventListener("click", () => { triggerNativeInstall(); });
   }
   const installCopyBtn = document.getElementById("install-copy-url-btn");
   if (installCopyBtn) {
@@ -1923,17 +2093,30 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const pushText = document.getElementById("push-status-text");
     const siteShort = CFG.shortName || "this site";
 
+    const prefEmail = document.getElementById("pref-email");
+    const prefEmailLabel = document.getElementById("pref-email-label");
+    const savePrefsBtn = document.getElementById("save-prefs-btn");
+    const channelList = document.querySelector("#panel-alerts .channel-list");
+
     if (!authState.authenticated || !authState.prefs) {
       outBanner.hidden = false;
       inBadge.hidden = true;
       pushBtn.disabled = false;
       testBtn.hidden = true;
       disableBtn.hidden = true;
+      if (prefEmail) { prefEmail.checked = false; prefEmail.disabled = true; }
+      if (prefEmailLabel) prefEmailLabel.textContent = tr("emailDefaultOnSignedOut") || "Email updates (on once signed in)";
+      if (savePrefsBtn) savePrefsBtn.textContent = tr("alertsSignInToSave") || "Sign in to save preferences";
+      if (channelList) channelList.classList.add("is-preview");
       return;
     }
 
     outBanner.hidden = true;
     inBadge.hidden = false;
+    if (channelList) channelList.classList.remove("is-preview");
+    if (prefEmail) prefEmail.disabled = false;
+    if (prefEmailLabel) prefEmailLabel.textContent = tr("emailActiveLabel") || "Email active";
+    if (savePrefsBtn) savePrefsBtn.textContent = tr("savePrefsBtn") || "Save alert preferences";
     inText.textContent = "Signed in as " + authState.resident.email;
     const p = authState.prefs;
     selectPresetUi(p.preset);
@@ -2614,6 +2797,72 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     }
   });
 
+  function syncDirectoryBadge(count) {
+    const badge = document.getElementById("mode-dir-badge");
+    const spotDirCta = document.getElementById("spot-dir-cta");
+    if (spotDirCta) spotDirCta.hidden = !(authState.authenticated && currentSpot === "home");
+    if (!badge) return;
+    if (!authState.authenticated) {
+      badge.hidden = true;
+      badge.textContent = "";
+      return;
+    }
+    badge.textContent = typeof count === "number" && count > 0 ? String(count) : "Open";
+    badge.hidden = false;
+  }
+
+  // Accessible photo lightbox (tap any neighborhood/spot photo to inspect closely)
+  const photoLightbox = document.getElementById("photo-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxCap = document.getElementById("lightbox-caption");
+  const lightboxClose = document.getElementById("lightbox-close");
+  let lastFocusedBeforeLightbox = null;
+
+  function openPhotoLightbox(trigger) {
+    if (!photoLightbox || !lightboxImg) return;
+    const img = trigger.querySelector("img");
+    if (!img || !img.src) return;
+    lastFocusedBeforeLightbox = document.activeElement;
+    lightboxImg.src = img.currentSrc || img.src;
+    lightboxImg.alt = img.alt || "";
+    const fig = trigger.closest("figure");
+    const capText = fig ? (fig.querySelector("figcaption")?.textContent || "").replace(/\s+/g, " ").trim() : img.alt;
+    if (lightboxCap) lightboxCap.textContent = capText || img.alt || "";
+    photoLightbox.hidden = false;
+    bgLandmarks.forEach((el) => { el.inert = true; });
+    if (lightboxClose) setTimeout(() => lightboxClose.focus(), 20);
+  }
+
+  function closePhotoLightbox() {
+    if (!photoLightbox || photoLightbox.hidden) return;
+    photoLightbox.hidden = true;
+    if (authModal.hidden && (!installModal || installModal.hidden)) {
+      bgLandmarks.forEach((el) => { el.inert = false; });
+    }
+    if (lastFocusedBeforeLightbox && typeof lastFocusedBeforeLightbox.focus === "function") {
+      lastFocusedBeforeLightbox.focus();
+      lastFocusedBeforeLightbox = null;
+    }
+  }
+
+  if (lightboxClose) lightboxClose.addEventListener("click", closePhotoLightbox);
+  if (photoLightbox) {
+    photoLightbox.addEventListener("click", (e) => {
+      if (e.target === photoLightbox) closePhotoLightbox();
+    });
+    photoLightbox.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closePhotoLightbox(); }
+      else if (e.key === "Tab" && lightboxClose) { e.preventDefault(); lightboxClose.focus(); }
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const zoomBtn = e.target.closest("[data-zoom-photo]");
+    if (zoomBtn) {
+      e.preventDefault();
+      openPhotoLightbox(zoomBtn);
+    }
+  });
+
   // -------------------------------------------------------------------------
   // SESSION BOOTSTRAP & HASH ROUTING
   // -------------------------------------------------------------------------
@@ -2640,7 +2889,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("pub-author").value = authState.resident.fullName;
       if (!isAdmin && !document.getElementById("panel-admin").hidden) showTab("season", true);
     } else {
-      authLabel.textContent = "Sign in";
+      authLabel.textContent = tr("signIn") || "Sign in";
       authBtn.classList.remove("btn-auth-signed");
       authBtn.removeAttribute("title");
       authDot.setAttribute("hidden", "");
@@ -2651,6 +2900,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       if (!document.getElementById("panel-admin").hidden) showTab("season", true);
     }
     syncAlertsUi();
+    syncDirectoryBadge(directoryHomes.length);
     if (mapMode === "directory") loadDirectory();
   }
 
@@ -2789,8 +3039,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       playLbl.textContent = audio.paused ? (audio.ended ? tr("replay") : tr("listen")) : tr("pause");
     }
     if (followBtn) followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
-    const audioNoteEl = document.getElementById("audio-meta-note");
-    if (audioNoteEl) audioNoteEl.textContent = valid === "en" ? tr("audioNoteEn") : tr("audioNoteTranslated");
+    syncAudioNoteCopy();
+    syncAlertsUi();
     if (expandBtn) expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
     if (szBtn) {
       const big = document.documentElement.getAttribute("data-size") === "large";
@@ -2936,7 +3186,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
 
       document.modelContext.registerTool({
         name: "get_upcoming_dates_and_contacts",
-        description: "Get upcoming public neighborhood fridge dates and verified who-to-call phone numbers.",
+        description: "Get upcoming public neighborhood dates and verified who-to-call phone numbers.",
         inputSchema: { type: "object", properties: {} },
         execute: async () => {
           const dates = Array.from(document.querySelectorAll(".date-table tbody tr")).map((tr) => ({

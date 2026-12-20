@@ -356,6 +356,9 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   enUi.preset3Desc = config.notifications.presets.everything.desc;
   enUi.preset3Cadence = config.notifications.presets.everything.cadence;
   enUi.footerLeft = config.footer.builtBy;
+  enUi.orientationHtml =
+    config.footer.orientationHtml ||
+    `Neighbor-run guide for <strong>${escapeHtml(config.name)}</strong> &middot; Official billing, forms &amp; rules live on <a href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener">${escapeHtml(config.officialPortal.name)} &#8599;</a>`;
   enUi.footerRightHtml =
     `Official notices &amp; rules: <a href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener">${escapeHtml(config.officialPortal.name)}</a>` +
     (config.podcast?.enabled ? ` &middot; <a href="/podcast.xml">Podcast RSS</a>` : '') +
@@ -472,11 +475,11 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `            </div>\n` +
       `            <div class="audio-intro-cue" id="audio-intro-cue" role="status" aria-live="polite" hidden></div>\n` +
       `            <div class="audio-meta-row">\n` +
-      `              <span id="audio-meta-note" data-i18n="audioNoteEn">AI-voiced briefing &middot; tap any line to jump</span>\n` +
+      `              <span id="audio-meta-note" data-i18n="audioNoteEn">AI-voiced briefing</span>\n` +
       `              <span class="podcast-links">\n` +
-      `                <button class="pod-chip pod-chip--follow" type="button" id="follow-toggle" aria-pressed="true" data-i18n="followOn">Following text</button>\n` +
+      `                <button class="pod-chip pod-chip--follow" type="button" id="follow-toggle" aria-pressed="true" data-i18n="followOn" hidden>Following text</button>\n` +
       `                <a class="pod-chip" href="${escapeHtml(podcastProtoUrl)}"><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
-      `                <button class="pod-chip" type="button" data-copy-rss><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRss">Copy RSS</span></button>\n` +
+      `                <button class="pod-chip" type="button" data-copy-rss><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRss">Podcast link</span></button>\n` +
       `              </span>\n` +
       `            </div>`
     : '';
@@ -583,7 +586,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `          <p style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="podcastCardDesc">${escapeHtml(enUi.podcastCardDesc)}</p>\n` +
       `          <div class="podcast-links">\n` +
       `            <a class="btn-portal" href="${escapeHtml(podcastProtoUrl)}"><svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
-      `            <button class="btn-ghost" type="button" data-copy-rss><svg class="ico" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRssFeed">Copy RSS feed</span></button>\n` +
+      `            <button class="btn-ghost" type="button" data-copy-rss><svg class="ico" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRssFeed">Copy podcast link</span></button>\n` +
       `          </div>\n` +
       `        </section>`
     : '';
@@ -613,12 +616,12 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     `      </div>\n` +
     `    </div>\n` +
     `    <div class="po-head-right">\n` +
-    `      <span class="po-sheet-title">Fridge Reference Sheet</span>\n` +
+    `      <span class="po-sheet-title">Neighborhood Reference Sheet</span>\n` +
     `      <span class="po-domain-pill"><a href="${escapeHtml(config.origin || 'https://example.org')}">${escapeHtml(printOriginHost)}</a></span>\n` +
     `    </div>\n` +
     `  </div>\n` +
     `  <div class="po-sec">\n` +
-    `    <h2>Dates for the fridge</h2>\n` +
+    `    <h2>Upcoming dates</h2>\n` +
     `    <div class="po-dates">\n` +
     (config.seasonal.fridgeDates || [])
       .slice(0, 4)
@@ -705,6 +708,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     LANG_MENU_HTML: langMenuHtml,
     WEATHER_BAR_ARIA: escapeHtml(config.telemetry?.weatherBarAriaLabel || `Live ${config.cityState} weather`),
     WEATHER_LOADING: escapeHtml(config.telemetry?.weatherLoadingLabel || `Loading ${config.cityState} weather...`),
+    ORIENTATION_HTML: enUi.orientationHtml,
     LETTER_TITLE: escapeHtml(config.seasonal.title),
     LETTER_DATELINE: escapeHtml(config.seasonal.dateline),
     AUDIO_PLAYER_HTML: audioPlayerHtml,

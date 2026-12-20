@@ -135,6 +135,12 @@
   </div>
 </section>
 
+<div class="attrib-bar" id="attrib-bar" role="note" aria-label="About this site">
+  <div class="attrib-inner">
+    <span data-i18n-html="orientationHtml">{{ORIENTATION_HTML}}</span>
+  </div>
+</div>
+
 <main class="shell" id="main-content" tabindex="-1">
   <!-- TAB 1: THIS SEASON -->
   <section id="panel-season" role="tabpanel" aria-labelledby="tab-season" data-panel="season">
@@ -156,7 +162,10 @@
           </div>
 
           <figure class="neighbor-photo">
-            <img src="{{HERO_PHOTO_SRC}}" alt="{{HERO_PHOTO_ALT}}" loading="lazy">
+            <button type="button" class="photo-zoom-btn" data-zoom-photo aria-label="Enlarge photo">
+              <img src="{{HERO_PHOTO_SRC}}" alt="{{HERO_PHOTO_ALT}}" loading="lazy">
+              <span class="photo-zoom-hint" aria-hidden="true" data-i18n="enlargePhoto">Enlarge photo</span>
+            </button>
             <figcaption>
               <span data-i18n="photoCaption">{{HERO_PHOTO_CAPTION}}</span>
               <span data-i18n="photoSeason">{{HERO_PHOTO_SEASON}}</span>
@@ -186,7 +195,7 @@
 
         <section class="card card--tight">
           <div class="rail-head">
-            <h2><img class="ico ico--md" src="/assets/icons/calendar.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="datesTitle">Dates for the fridge</span></h2>
+            <h2><img class="ico ico--md" src="/assets/icons/calendar.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="datesTitle">Upcoming dates</span></h2>
             <a href="/Fridge-Sheet-Sample-Print.pdf" target="_blank" rel="noopener" data-i18n="pdfLink">1-page PDF &#8599;</a>
           </div>
           <table class="date-table">
@@ -224,6 +233,7 @@
             <button class="mode-btn" type="button" id="mode-directory" aria-pressed="false">
               <img class="ico ico--sm" src="/assets/icons/directory.webp" width="16" height="16" loading="lazy" decoding="async" alt="" aria-hidden="true">
               <span data-i18n="mapDirBtn">Resident directory</span>
+              <span class="mode-dir-badge" id="mode-dir-badge" hidden aria-hidden="true"></span>
             </button>
           </div>
           <div class="map-btns">
@@ -241,7 +251,10 @@
         <div class="map-pills" id="public-pills" role="group" aria-label="Neighborhood locations">
 {{MAP_PILLS_HTML}}
         </div>
-        <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
+        <div class="map-canvas-wrap">
+          <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
+          <div class="map-loading-overlay" id="map-loading-overlay" aria-hidden="true">Loading map…</div>
+        </div>
       </div>
 
       <aside class="map-detail" aria-label="Selected location or neighbor details">
@@ -256,9 +269,15 @@
             </div>
           </div>
           <figure class="place-photo" id="p-photo-wrap">
-            <img id="p-photo" src="{{DEFAULT_SPOT_PHOTO}}" alt="{{SITE_NAME}} neighborhood view" loading="lazy">
+            <button type="button" class="photo-zoom-btn" data-zoom-photo aria-label="Enlarge photo">
+              <img id="p-photo" src="{{DEFAULT_SPOT_PHOTO}}" alt="{{SITE_NAME}} neighborhood view" loading="lazy">
+              <span class="photo-zoom-hint" aria-hidden="true" data-i18n="enlargePhoto">Enlarge photo</span>
+            </button>
             <figcaption><span id="p-photo-cap"></span><span class="place-photo-year" id="p-photo-year"></span></figcaption>
           </figure>
+          <div class="spot-dir-cta" id="spot-dir-cta" hidden>
+            <button class="btn-portal" type="button" data-open-dir data-i18n="openDirFromSpot">Open resident directory &amp; neighbor pins &rarr;</button>
+          </div>
           <div class="owner-box">
             <div class="owner-label" data-i18n="ownerLabel">Who takes care of this</div>
             <div class="owner-val" id="p-owner"></div>
@@ -383,7 +402,7 @@
             <div class="channel-actions" style="flex-direction:column;align-items:flex-end;gap:8px;">
               <label class="toggle-label">
                 <input type="checkbox" id="pref-email" checked>
-                <span data-i18n="emailActiveLabel">Email active</span>
+                <span id="pref-email-label" data-i18n="emailActiveLabel">Email active</span>
               </label>
               <label class="toggle-label" id="pref-digest-row" hidden>
                 <input type="checkbox" id="pref-digest">
@@ -404,13 +423,13 @@
           <div class="rail-head">
             <h2><img class="ico ico--md" src="/assets/icons/sun.webp" width="22" height="22" loading="lazy" decoding="async" alt="" aria-hidden="true"><span data-i18n="installCardTitle">Add to your Home Screen</span></h2>
           </div>
-          <p id="install-card-desc" style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="installCardDesc">Put {{SHORT_NAME}} on your phone like a regular app for 1-tap access and phone alerts. No app store needed.</p>
+          <p id="install-card-desc" style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="installCardDesc">Put {{SHORT_NAME}} on your Home Screen like a regular app for 1-tap access and alerts. No app store needed.</p>
           <div id="install-installed-badge" class="signed-badge" hidden>
             <span class="auth-dot"></span>
             <span data-i18n="installInstalled">Installed on this device</span>
           </div>
           <div class="podcast-links" id="install-card-actions">
-            <button class="btn-portal" type="button" id="install-app-btn" data-open-install data-i18n="installAppBtn">Install on phone</button>
+            <button class="btn-portal" type="button" id="install-app-btn" data-open-install data-i18n="installAppBtn">Add to Home Screen</button>
             <button class="btn-ghost" type="button" data-open-install="guide" data-i18n="installStepsBtn">See 3-step guide</button>
           </div>
         </section>
@@ -645,10 +664,17 @@
   <span class="footer-oss-note" data-i18n-html="footerOssHtml">Wish your neighborhood had a site like this? Steal the code! It's free and open source on <a href="https://github.com/wicks-llc/neighborhood-portal-kit" target="_blank" rel="noopener">GitHub</a> with starter skills you can hand to your AI assistant to build your own.</span>
 </footer>
 
-<button class="resume-follow-btn" type="button" id="resume-follow-btn" hidden>
-  <span class="resume-dot" aria-hidden="true"></span>
-  <span data-i18n="resumeFollow">Jump to current line</span>
-</button>
+<div class="audio-mini-bar" id="audio-mini-bar" role="region" aria-label="Audio playback controls" hidden>
+  <button class="audio-mini-pause" type="button" id="mini-pause-btn">
+    <svg class="ico ico--sm" aria-hidden="true"><use href="#ico-pause"/></svg>
+    <span data-i18n="pause">Pause</span>
+  </button>
+  <span class="audio-mini-clock" id="mini-clock" aria-hidden="true">0:00 / 0:00</span>
+  <button class="audio-mini-jump" type="button" id="resume-follow-btn" hidden>
+    <span class="resume-dot" aria-hidden="true"></span>
+    <span data-i18n="resumeFollow">Current line</span>
+  </button>
+</div>
 
 <!-- SIGN-IN / ACCOUNT MODAL -->
 <div class="modal-backdrop" id="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
@@ -723,11 +749,12 @@
           <span class="auth-dot"></span>
           <span id="prof-account-summary"></span>
         </div>
-        <div class="field-group">
-          <label for="prof-display-name">Household name in directory</label>
-          <input class="field-input" id="prof-display-name" required>
-        </div>
-        <div class="field-row-2">
+        <fieldset class="prof-fieldset">
+          <legend>Your household (shared at your address)</legend>
+          <div class="field-group">
+            <label for="prof-display-name">Household name in directory</label>
+            <input class="field-input" id="prof-display-name" required>
+          </div>
           <div class="field-group">
             <label for="prof-committee">Committee (optional)</label>
             <select class="field-select" id="prof-committee">
@@ -735,22 +762,25 @@
             </select>
           </div>
           <div class="field-group">
-            <label for="prof-phone">My phone (optional)</label>
-            <input class="field-input" id="prof-phone" type="tel">
+            <label for="prof-bio">Neighbor note (optional)</label>
+            <textarea class="field-textarea" id="prof-bio" style="min-height:76px;" placeholder="e.g. Happy to share garden cuttings or walk dogs nearby"></textarea>
           </div>
-        </div>
-        <div class="field-group">
-          <label for="prof-bio">Neighbor note (optional)</label>
-          <textarea class="field-textarea" id="prof-bio" style="min-height:76px;" placeholder="e.g. Happy to share garden cuttings or walk dogs nearby"></textarea>
-        </div>
-        <div id="prof-privacy-lock-note" class="status-msg is-err" hidden>Directory visibility for your household is locked by a site admin. Contact the Board before turning switches back on.</div>
-        <p class="prof-consent-note" id="prof-consent-note">Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.</p>
-        <div class="field-stack" style="gap:8px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
+          <div id="prof-privacy-lock-note" class="status-msg is-err" hidden>Directory visibility for your household is locked by a site admin. Contact the Board before turning switches back on.</div>
           <label class="toggle-label"><input type="checkbox" id="prof-show-dir"><span>Show my household in the private resident directory</span></label>
           <label class="toggle-label"><input type="checkbox" id="prof-show-map"><span>Show our home pin on the signed-in neighbor map</span></label>
+        </fieldset>
+
+        <fieldset class="prof-fieldset">
+          <legend>Your personal settings (only for your login)</legend>
+          <div class="field-group">
+            <label for="prof-phone">My phone (optional)</label>
+            <input class="field-input" id="prof-phone" type="tel" placeholder="(555) 555-0199">
+          </div>
           <label class="toggle-label"><input type="checkbox" id="prof-show-email"><span>Share my email with signed-in neighbors</span></label>
           <label class="toggle-label"><input type="checkbox" id="prof-show-phone"><span>Share my phone number with signed-in neighbors</span></label>
-        </div>
+        </fieldset>
+
+        <p class="prof-consent-note" id="prof-consent-note">Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.</p>
         <div id="prof-status" class="status-msg" role="status" aria-live="polite" hidden></div>
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;">
           <button class="btn-portal btn-portal--pine" type="submit">Save privacy settings</button>
@@ -799,9 +829,10 @@
 
     <p class="install-modal-note" id="install-modal-context" hidden></p>
 
-    <div class="install-platform-tabs" role="group" aria-label="Choose your phone type">
+    <div class="install-platform-tabs" role="group" aria-label="Choose your device type">
       <button class="seg-btn" type="button" id="install-tab-ios" data-install-os="ios" aria-pressed="true">iPhone / iPad</button>
       <button class="seg-btn" type="button" id="install-tab-android" data-install-os="android" aria-pressed="false">Android</button>
+      <button class="seg-btn" type="button" id="install-tab-desktop" data-install-os="desktop" aria-pressed="false">Desktop</button>
     </div>
 
     <!-- iPhone / iPad visual steps -->
@@ -875,11 +906,53 @@
       </ol>
     </div>
 
+    <!-- Desktop (Mac / Windows) browser steps -->
+    <div id="install-view-desktop" class="install-steps-wrap" hidden>
+      <div class="install-native-box" id="install-desktop-native-box" hidden>
+        <p style="font-size:0.9rem;color:var(--body);margin-bottom:10px;">Your browser supports 1-click app install.</p>
+        <button class="btn-portal btn-portal--pine" type="button" id="install-desktop-trigger-btn" style="width:100%;justify-content:center;">Install {{SHORT_NAME}} now</button>
+      </div>
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong>In Chrome or Edge</strong>
+            <p>Click the small <strong>Install</strong> icon on the right side of the address bar (or open the browser menu &rarr; <strong>Cast, save, and share</strong> &rarr; <strong>Install page as app</strong>).</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong>In Safari on Mac</strong>
+            <p>In the top menu bar, click <strong>File &rarr; Add to Dock</strong>, then click <strong>Add</strong>.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">3</span>
+          <div class="install-step-body">
+            <strong>Turn on desktop alerts anytime</strong>
+            <p>You don't have to install to get desktop notifications—sign in and click <strong>Enable on this device</strong> under Alerts in Safari, Chrome, Edge, or Firefox.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
     <div id="install-modal-status" class="status-msg" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
   </div>
 </div>
 
-<!-- PRINT-ONLY 1-PAGE FRIDGE SHEET -->
+<!-- PHOTO LIGHTBOX MODAL -->
+<div class="modal-backdrop lightbox-backdrop" id="photo-lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-caption">
+  <div class="lightbox-card">
+    <div class="lightbox-top">
+      <span class="lightbox-caption" id="lightbox-caption"></span>
+      <button class="modal-close" type="button" id="lightbox-close" aria-label="Close photo">&times;</button>
+    </div>
+    <img class="lightbox-img" id="lightbox-img" src="" alt="">
+  </div>
+</div>
+
+<!-- PRINT-ONLY 1-PAGE REFERENCE SHEET -->
 <article class="print-only-sheet" aria-hidden="true">
 {{PRINT_SHEET_HTML}}
 </article>

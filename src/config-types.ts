@@ -134,6 +134,8 @@ export interface SiteConfig {
   footer: {
     builtBy: string;
     printBy: string;
+    /** Optional HTML shown in the top orientation strip below the weather bar. Defaults to a plain-English neighbor-guide + official-portal notice. */
+    orientationHtml?: string;
   };
   officialPortal: {
     name: string;
