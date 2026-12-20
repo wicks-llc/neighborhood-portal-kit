@@ -2093,7 +2093,8 @@
           "description": "Check or bank bill pay with your lot number skips the online card fee ($620 for 2027; verify your invoice in CivicHOA).",
           "start": "20270101T090000",
           "end": "20270101T100000"
-        }
+        },
+        "copyAddress": "Oakridge Commons Homeowners Association, Inc., P.O. Box 142, Cedarville, OH 45314"
       },
       {
         "id": "payplan",

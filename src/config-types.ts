@@ -48,6 +48,8 @@ export interface FridgeDateConfig {
   desc: string;
   icsKey?: string;
   tagLabel?: string;
+  /** Optional plain-text mailing address shown as a one-tap Copy button under this date. */
+  copyAddress?: string;
   calendarEvent?: {
     summary: string;
     location: string;

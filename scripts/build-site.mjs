@@ -431,6 +431,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     path.join(publicDir, 'theme-init.js'),
     renderTemplate(themeInitTmpl, {
       THEME_STORAGE_KEY_JSON: JSON.stringify(`${config.storagePrefix || config.slug}_theme`),
+      SIZE_STORAGE_KEY_JSON: JSON.stringify(`${config.storagePrefix || config.slug}_size`),
     })
   );
 
@@ -501,12 +502,15 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       const calCell = row.icsKey
         ? `<button class="cal-btn" type="button" data-ics="${escapeHtml(row.icsKey)}" data-i18n="addToCal">Add to calendar</button>`
         : `<a class="tba-tag" href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Check ${config.officialPortal.name}`)}</a>`;
+      const copyAddrHtml = row.copyAddress
+        ? `\n                  <button class="copy-addr-btn" type="button" data-copy-text="${escapeHtml(row.copyAddress)}" data-i18n="copyMailAddr">Copy mailing address</button>`
+        : '';
       return (
         `              <tr>\n` +
         `                <th scope="row" class="col-when" data-i18n-html="${k}">${row.whenHtml}</th>\n` +
         `                <td class="col-what">\n` +
         `                  <strong data-i18n="${k}Title">${escapeHtml(row.title)}</strong>\n` +
-        `                  <span data-i18n="${k}Desc">${escapeHtml(row.desc)}</span>\n` +
+        `                  <span data-i18n="${k}Desc">${escapeHtml(row.desc)}</span>${copyAddrHtml}\n` +
         `                </td>\n` +
         `                <td class="col-cal">${calCell}</td>\n` +
         `              </tr>`

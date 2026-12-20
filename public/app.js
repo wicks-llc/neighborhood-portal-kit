@@ -257,21 +257,74 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
       return;
     }
+    const copyBtn = e.target.closest("[data-copy-text]");
+    if (copyBtn) {
+      const txt = copyBtn.getAttribute("data-copy-text") || "";
+      if (!txt) return;
+      const done = () => {
+        copyBtn.textContent = tr("copiedMailAddr") || "Address copied";
+        announce(tr("copiedMailAddr") || "Address copied");
+        setTimeout(() => { copyBtn.textContent = tr("copyMailAddr") || "Copy mailing address"; }, 2200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(() => { prompt("Copy mailing address:", txt); });
+      } else {
+        prompt("Copy mailing address:", txt);
+      }
+      return;
+    }
     const icsBtn = e.target.closest("[data-ics]");
     if (icsBtn) {
       const ev = EV[icsBtn.dataset.ics];
       if (!ev) return;
       const tzid = CFG.timezone || "America/New_York";
+      const fileName = icsBtn.dataset.ics + ".ics";
       const ics = ["BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","DTSTART;TZID="+tzid+":"+ev.s,"DTEND;TZID="+tzid+":"+ev.e,"SUMMARY:"+ev.t,"LOCATION:"+ev.l,"DESCRIPTION:"+ev.d,"END:VEVENT","END:VCALENDAR"].join("\r\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
-      a.download = icsBtn.dataset.ics + ".ics";
+      a.download = fileName;
       a.click();
       icsBtn.textContent = tr("addedToCal");
       announce(tr("addedToCal"));
       setTimeout(() => { icsBtn.textContent = tr("addToCal"); }, 1800);
+      const noteEl = document.getElementById("cal-status-note");
+      if (noteEl) {
+        const gcalUrl =
+          "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+          "&text=" + encodeURIComponent(ev.t || "") +
+          "&dates=" + encodeURIComponent((ev.s || "") + "/" + (ev.e || "")) +
+          "&ctz=" + encodeURIComponent(tzid) +
+          "&details=" + encodeURIComponent(ev.d || "") +
+          "&location=" + encodeURIComponent(ev.l || "");
+        const baseMsg = (tr("calSavedNote") || "Saved {file}. Open it to add to your calendar, or use ").replace("{file}", fileName);
+        noteEl.textContent = "";
+        noteEl.className = "status-msg is-ok";
+        noteEl.appendChild(document.createTextNode(baseMsg));
+        const gLink = document.createElement("a");
+        gLink.href = gcalUrl;
+        gLink.rel = "noopener";
+        if (!isCoarsePointer()) gLink.target = "_blank";
+        gLink.textContent = tr("googleCalLink") || "Google Calendar ↗";
+        noteEl.appendChild(gLink);
+        noteEl.hidden = false;
+      }
     }
   });
+
+  // On touch phones/tablets, open external web links (not PDFs) in the same tab so the
+  // browser Back button and edge-swipe always return directly to this neighborhood site.
+  function isCoarsePointer() {
+    return Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  }
+  function normalizeExternalLinksForTouch(root) {
+    if (!isCoarsePointer()) return;
+    (root || document).querySelectorAll('a[target="_blank"]').forEach((a) => {
+      const href = a.getAttribute("href") || "";
+      if (/\.pdf(?:$|\?)/i.test(href)) return;
+      a.removeAttribute("target");
+    });
+  }
+  normalizeExternalLinksForTouch(document);
 
   // -------------------------------------------------------------------------
   // AUDIO PLAYER + SYNCED READ-ALONG HIGHLIGHT + SMART AUTO-SCROLL
@@ -474,6 +527,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       });
     }
     syncReadAlong(audio ? (audio.currentTime || 0) : 0, false);
+    normalizeExternalLinksForTouch(letterBodyEl);
   }
 
   function seekToTimestamp(sec) {
@@ -804,12 +858,31 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
   });
   const szBtn = document.getElementById("size-toggle");
-  szBtn.addEventListener("click", () => {
+  const headerSizeBtn = document.getElementById("header-size-btn");
+  function syncTextSizeUi() {
+    const big = document.documentElement.getAttribute("data-size") === "large";
+    if (szBtn) {
+      szBtn.setAttribute("aria-pressed", big ? "true" : "false");
+      szBtn.textContent = big ? tr("normalText") : tr("largerText");
+    }
+    if (headerSizeBtn) {
+      headerSizeBtn.setAttribute("aria-pressed", big ? "true" : "false");
+      const glyph = document.getElementById("header-size-glyph");
+      const sr = document.getElementById("header-size-sr");
+      if (glyph) glyph.textContent = big ? "A−" : "A+";
+      if (sr) sr.textContent = big ? (tr("normalText") || "Normal text") : (tr("largerText") || "Larger text");
+    }
+  }
+  function toggleTextSize() {
     const big = document.documentElement.getAttribute("data-size") !== "large";
     document.documentElement.setAttribute("data-size", big ? "large" : "normal");
-    szBtn.setAttribute("aria-pressed", big ? "true" : "false");
-    szBtn.textContent = big ? tr("normalText") : tr("largerText");
-  });
+    try { localStorage.setItem(STORAGE_PREFIX + "_size", big ? "large" : "normal"); } catch (_) {}
+    syncTextSizeUi();
+    announce(big ? (tr("largerText") || "Larger text") : (tr("normalText") || "Normal text"));
+  }
+  if (szBtn) szBtn.addEventListener("click", toggleTextSize);
+  if (headerSizeBtn) headerSizeBtn.addEventListener("click", toggleTextSize);
+  syncTextSizeUi();
 
   // -------------------------------------------------------------------------
   // LIVE PUBLISHED UPDATES FEED
@@ -1247,6 +1320,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     document.getElementById("mode-public").setAttribute("aria-pressed", isDir ? "false" : "true");
     document.getElementById("mode-directory").setAttribute("aria-pressed", isDir ? "true" : "false");
     document.getElementById("dir-banner").hidden = true;
+    const mapHintEl = document.getElementById("map-spots-hint");
+    if (mapHintEl) mapHintEl.hidden = isDir;
     document.getElementById("public-pills").hidden = isDir;
     document.getElementById("public-detail").hidden = isDir;
     document.getElementById("dir-panel").hidden = !isDir;
@@ -1710,7 +1785,29 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   document.getElementById("show-req-access-btn").addEventListener("click", () => openAuthModal("request"));
   document.getElementById("back-to-login-btn").addEventListener("click", () => openAuthModal("login"));
 
+  let resendCooldownTimer = null;
+  function startResendCooldown() {
+    const btn = document.getElementById("login-resend-btn");
+    if (!btn) return;
+    if (resendCooldownTimer) clearInterval(resendCooldownTimer);
+    let left = 30;
+    btn.disabled = true;
+    btn.textContent = (tr("resendCode") || "Resend code") + " (" + left + "s)";
+    resendCooldownTimer = setInterval(() => {
+      left--;
+      if (left <= 0) {
+        clearInterval(resendCooldownTimer);
+        resendCooldownTimer = null;
+        btn.disabled = false;
+        btn.textContent = tr("resendCode") || "Resend code";
+      } else {
+        btn.textContent = (tr("resendCode") || "Resend code") + " (" + left + "s)";
+      }
+    }, 1000);
+  }
+
   document.getElementById("login-change-email-btn").addEventListener("click", () => {
+    if (resendCooldownTimer) { clearInterval(resendCooldownTimer); resendCooldownTimer = null; }
     document.getElementById("login-request-form").hidden = false;
     document.getElementById("login-verify-form").hidden = true;
     document.getElementById("login-req-footer").hidden = false;
@@ -1735,23 +1832,54 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("login-req-footer").hidden = true;
       document.getElementById("login-verify-form").hidden = false;
       document.getElementById("login-sent-to").textContent =
-        "Enter the 6-digit code emailed to " + email + " (or tap the link in that email).";
+        "Check your email (usually arrives in 15-20 seconds). Tap the sign-in button in that email or enter the 6-digit code sent to " + email + " — no password needed.";
       document.getElementById("login-code").value = "";
       statusEl.hidden = true;
+      startResendCooldown();
       document.getElementById("login-code").focus();
     } catch (err) {
       showStatus(statusEl, err.message, "err");
     } finally {
       sendBtn.disabled = false;
-      sendBtn.textContent = "Continue";
+      sendBtn.textContent = tr("modalContinue") || "Continue";
     }
   });
 
-  document.getElementById("login-verify-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  const resendBtn = document.getElementById("login-resend-btn");
+  if (resendBtn) {
+    resendBtn.addEventListener("click", async () => {
+      const email = document.getElementById("login-email").value.trim();
+      const statusEl = document.getElementById("login-status");
+      if (!email) return;
+      resendBtn.disabled = true;
+      resendBtn.textContent = "Sending...";
+      try {
+        await api("/api/auth/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email })
+        });
+        showStatus(statusEl, "New code sent to " + email + ". Check your inbox (and spam folder).", "ok");
+        startResendCooldown();
+        document.getElementById("login-code").focus();
+      } catch (err) {
+        resendBtn.disabled = false;
+        resendBtn.textContent = tr("resendCode") || "Resend code";
+        showStatus(statusEl, err.message, "err");
+      }
+    });
+  }
+
+  let verifyInFlight = false;
+  async function submitVerifyCode() {
+    if (verifyInFlight) return;
     const email = document.getElementById("login-email").value.trim();
-    const code = document.getElementById("login-code").value.trim();
+    const code = document.getElementById("login-code").value.replace(/\D/g, "").trim();
     const statusEl = document.getElementById("login-status");
+    const submitBtn = document.getElementById("login-verify-submit-btn");
+    if (code.length < 6) return;
+    verifyInFlight = true;
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Signing in..."; }
     try {
       await api("/api/auth/verify-code", {
         method: "POST",
@@ -1762,8 +1890,23 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       closeAuthModal();
     } catch (err) {
       showStatus(statusEl, err.message, "err");
+    } finally {
+      verifyInFlight = false;
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = tr("signIn") || "Sign in"; }
     }
+  }
+  document.getElementById("login-verify-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitVerifyCode();
   });
+  const loginCodeInput = document.getElementById("login-code");
+  if (loginCodeInput) {
+    loginCodeInput.addEventListener("input", () => {
+      const digits = loginCodeInput.value.replace(/\D/g, "").slice(0, 6);
+      if (loginCodeInput.value !== digits) loginCodeInput.value = digits;
+      if (digits.length === 6) submitVerifyCode();
+    });
+  }
 
   document.getElementById("auth-view-request").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -3042,14 +3185,12 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     syncAudioNoteCopy();
     syncAlertsUi();
     if (expandBtn) expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
-    if (szBtn) {
-      const big = document.documentElement.getAttribute("data-size") === "large";
-      szBtn.textContent = big ? tr("normalText") : tr("largerText");
-    }
+    syncTextSizeUi();
     syncThemeCycleLabel();
 
     // Rebuild synced read-along letter in selected language
     buildSyncedLetter(valid);
+    normalizeExternalLinksForTouch(document);
 
     // Update Q&A cards losslessly (falling back to English if custom FAQ item has no translation)
     const qaCards = document.querySelectorAll("#qa-list .qa-item");
