@@ -971,6 +971,67 @@
   </div>
 </div>
 
+<!-- PODCAST SUBSCRIBE MODAL (Desktop / cross-platform RSS handoff) -->
+<div class="modal-backdrop" id="podcast-modal" hidden role="dialog" aria-modal="true" aria-labelledby="podcast-modal-title">
+  <div class="modal-card podcast-modal-card">
+    <div class="modal-head">
+      <h2 id="podcast-modal-title" data-i18n="podcastModalTitle">Follow in Apple Podcasts</h2>
+      <button class="modal-close" type="button" id="podcast-modal-close" aria-label="Close podcast instructions">&times;</button>
+    </div>
+
+    <div id="podcast-modal-status" class="status-msg is-ok podcast-modal-status" role="status" aria-live="polite" data-i18n="podcastCopiedStatus">Feed link copied to your clipboard.</div>
+
+    <div class="podcast-url-row">
+      <input type="text" class="podcast-url-input" id="podcast-url-input" readonly value="{{PODCAST_FEED_URL}}" aria-label="Podcast feed link">
+      <button type="button" class="btn-ghost podcast-copy-btn" id="podcast-modal-copy" data-i18n="copyLink">Copy link</button>
+    </div>
+
+    <div id="podcast-steps-mac" class="install-steps-wrap">
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastMacStep1Title">Click Open Apple Podcasts below</strong>
+            <p data-i18n="podcastMacStep1Body">On Mac, Apple Podcasts opens an empty "Podcast URL" box for direct neighborhood feeds.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastMacStep2Title">Press ⌘V to paste, then click Follow</strong>
+            <p data-i18n="podcastMacStep2Body">The link is already on your clipboard. You can also choose Edit → Paste in the menu bar.</p>
+          </div>
+        </li>
+      </ol>
+      <a class="btn-portal podcast-launch-btn" id="podcast-modal-launch" href="{{PODCAST_PROTO_URL}}">
+        <svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg>
+        <span data-i18n="openApplePodcasts">Open Apple Podcasts</span>
+      </a>
+    </div>
+
+    <div id="podcast-steps-other" class="install-steps-wrap" hidden>
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastOtherStep1Title">Open your podcast app</strong>
+            <p data-i18n="podcastOtherStep1Body">Works in Apple Podcasts, Pocket Casts, Overcast, AntennaPod, or YouTube Music.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastOtherStep2Title">Choose "Follow by URL" and paste</strong>
+            <p data-i18n="podcastOtherStep2Body">Paste the copied link (Ctrl+V or Paste) and tap Follow to get new briefings automatically.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <p class="podcast-modal-foot" data-i18n="podcastModalFootnote">Using Pocket Casts, Overcast, or another app? Paste this same link into its Add by URL option.</p>
+  </div>
+</div>
+
 <!-- PHOTO LIGHTBOX MODAL -->
 <div class="modal-backdrop lightbox-backdrop" id="photo-lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-caption">
   <div class="lightbox-card">

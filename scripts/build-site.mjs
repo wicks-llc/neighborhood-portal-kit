@@ -438,6 +438,11 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   // 9. public/index.html
   const originHost = new URL(config.origin).host;
   const podcastProtoUrl = `podcast://${originHost}/podcast.xml`;
+  const podcastFeedUrl = `${String(config.origin || '').replace(/\/+$/, '')}/podcast.xml`;
+  const podcastAppleUrl = config.podcast?.appleUrl ? String(config.podcast.appleUrl).trim() : '';
+  const applePodcastAttrs = podcastAppleUrl
+    ? `href="${escapeHtml(podcastAppleUrl)}" target="_blank" rel="noopener"`
+    : `href="${escapeHtml(podcastProtoUrl)}" data-apple-podcast-rss`;
   const hasAudio = Boolean(config.podcast?.enabled && baseline.audioUrl);
   const audioDurClock = baseline.duration || '01:00';
   const audioDurSec = Math.round(baseline.durationSeconds || 60);
@@ -479,10 +484,11 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `              <span id="audio-meta-note" data-i18n="audioNoteEn">AI-voiced briefing</span>\n` +
       `              <span class="podcast-links">\n` +
       `                <button class="pod-chip pod-chip--follow" type="button" id="follow-toggle" aria-pressed="true" data-i18n="followOn" hidden>Following text</button>\n` +
-      `                <a class="pod-chip" href="${escapeHtml(podcastProtoUrl)}"><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
+      `                <a class="pod-chip" ${applePodcastAttrs}><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
       `                <button class="pod-chip" type="button" data-copy-rss><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRss">Podcast link</span></button>\n` +
       `              </span>\n` +
-      `            </div>`
+      `            </div>\n` +
+      `            <div class="podcast-copy-note" id="podcast-copy-note" role="status" aria-live="polite" hidden></div>`
     : '';
 
   const letterParasHtml = (config.seasonal.paragraphs || [])
@@ -589,9 +595,10 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `          </div>\n` +
       `          <p style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="podcastCardDesc">${escapeHtml(enUi.podcastCardDesc)}</p>\n` +
       `          <div class="podcast-links">\n` +
-      `            <a class="btn-portal" href="${escapeHtml(podcastProtoUrl)}"><svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
+      `            <a class="btn-portal" ${applePodcastAttrs}><svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
       `            <button class="btn-ghost" type="button" data-copy-rss><svg class="ico" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRssFeed">Copy podcast link</span></button>\n` +
       `          </div>\n` +
+      `          <div class="podcast-copy-note" id="alerts-podcast-note" role="status" aria-live="polite" hidden></div>\n` +
       `        </section>`
     : '';
 
@@ -742,6 +749,8 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     ALERTS_SIGNED_OUT: escapeHtml(enUi.alertsSignedOut),
     PRESETS_HTML: presetsHtml,
     PODCAST_CARD_HTML: podcastCardHtml,
+    PODCAST_PROTO_URL: escapeHtml(podcastProtoUrl),
+    PODCAST_FEED_URL: escapeHtml(podcastFeedUrl),
     PROMISE_2: enUi.promise2,
     PROMISE_3: enUi.promise3,
     SAMPLE_STREET_ADDR: escapeHtml(config.seasonal.addressPlaceholder?.replace(/^e\.g\.\s*/i, '') || '100 Main St'),

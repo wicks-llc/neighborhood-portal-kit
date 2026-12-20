@@ -183,22 +183,56 @@ const [
   const printBtn = document.getElementById("print-sheet-btn");
   if (printBtn) printBtn.addEventListener("click", () => window.print());
 
+  // Copy text to clipboard with execCommand fallback
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopyText(text));
+    }
+    return Promise.resolve(fallbackCopyText(text));
+  }
+  function fallbackCopyText(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
   // Copy podcast RSS feed URL
   const rssUrl = location.origin + "/podcast.xml";
+  const podcastCopyTimers = new WeakMap();
   document.querySelectorAll("[data-copy-rss]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const label = btn.querySelector("span") || btn;
-      const orig = label.textContent;
-      const done = () => {
+      const inAlerts = Boolean(btn.closest(".alerts-layout"));
+      const noteEl = document.getElementById(inAlerts ? "alerts-podcast-note" : "podcast-copy-note");
+      copyTextToClipboard(rssUrl).then((ok) => {
+        if (!ok) {
+          prompt("Copy podcast feed link:", rssUrl);
+          return;
+        }
         label.textContent = tr("rssCopied");
-        announce(tr("rssCopied"));
-        setTimeout(() => { label.textContent = btn.closest(".alerts-layout") ? tr("copyRssFeed") : tr("copyRss"); }, 1800);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(rssUrl).then(done).catch(() => { prompt("Copy podcast RSS feed URL:", rssUrl); });
-      } else {
-        prompt("Copy podcast RSS feed URL:", rssUrl);
-      }
+        announce(tr("rssCopiedHint"));
+        if (noteEl) {
+          noteEl.textContent = tr("rssCopiedHint");
+          noteEl.hidden = false;
+        }
+        clearTimeout(podcastCopyTimers.get(btn));
+        podcastCopyTimers.set(btn, setTimeout(() => {
+          label.textContent = inAlerts ? tr("copyRssFeed") : tr("copyRss");
+        }, 2400));
+      });
     });
   });
 
@@ -1724,7 +1758,7 @@ const [
       viewLogin.hidden = false;
     }
     authModal.hidden = false;
-    bgLandmarks.forEach((el) => { el.inert = true; });
+    syncModalInert();
     const firstInput = authModal.querySelector("input:not([disabled]):not([hidden])");
     const targetFocus = (firstInput && firstInput.offsetParent !== null) ? firstInput : getModalFocusables()[0];
     if (targetFocus) setTimeout(() => targetFocus.focus(), 20);
@@ -1732,7 +1766,7 @@ const [
 
   function closeAuthModal() {
     authModal.hidden = true;
-    bgLandmarks.forEach((el) => { el.inert = false; });
+    syncModalInert();
     if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
       lastFocusedBeforeModal.focus();
       lastFocusedBeforeModal = null;
@@ -2140,7 +2174,7 @@ const [
     const preferredOs = o.os || (isAppleMobileBrowser() ? "ios" : isAndroidBrowser() ? "android" : "desktop");
     setInstallPlatform(preferredOs);
     installModal.hidden = false;
-    bgLandmarks.forEach((el) => { el.inert = true; });
+    syncModalInert();
     const firstBtn = installModal.querySelector("button:not([hidden]):not([disabled])");
     if (firstBtn) setTimeout(() => firstBtn.focus(), 20);
   }
@@ -2148,7 +2182,7 @@ const [
   function closeInstallModal() {
     if (!installModal || installModal.hidden) return;
     installModal.hidden = true;
-    if (authModal.hidden) bgLandmarks.forEach((el) => { el.inert = false; });
+    syncModalInert();
     if (lastFocusedBeforeInstall && typeof lastFocusedBeforeInstall.focus === "function") {
       lastFocusedBeforeInstall.focus();
     }
@@ -2195,6 +2229,128 @@ const [
       }
     });
   }
+
+  // -------------------------------------------------------------------------
+  // PODCAST SUBSCRIBE MODAL (Mac desktop & cross-platform RSS handoff)
+  // -------------------------------------------------------------------------
+  const podcastModal = document.getElementById("podcast-modal");
+  const podcastModalClose = document.getElementById("podcast-modal-close");
+  const podcastModalTitle = document.getElementById("podcast-modal-title");
+  const podcastModalStatus = document.getElementById("podcast-modal-status");
+  const podcastUrlInput = document.getElementById("podcast-url-input");
+  const podcastModalCopy = document.getElementById("podcast-modal-copy");
+  const podcastModalLaunch = document.getElementById("podcast-modal-launch");
+  const podcastStepsMac = document.getElementById("podcast-steps-mac");
+  const podcastStepsOther = document.getElementById("podcast-steps-other");
+  let lastFocusedBeforePodcast = null;
+
+  function isMacDesktopBrowser() {
+    if (isAppleMobileBrowser()) return false;
+    const ua = navigator.userAgent || "";
+    const plat = navigator.platform || "";
+    return /Mac/i.test(plat) || /Macintosh/i.test(ua);
+  }
+
+  function syncModalInert() {
+    const lb = document.getElementById("photo-lightbox");
+    const anyOpen =
+      (authModal && !authModal.hidden) ||
+      (installModal && !installModal.hidden) ||
+      (podcastModal && !podcastModal.hidden) ||
+      (lb && !lb.hidden);
+    bgLandmarks.forEach((el) => { el.inert = anyOpen; });
+  }
+
+  function openPodcastModal() {
+    if (!podcastModal) return;
+    if (podcastModal.hidden) lastFocusedBeforePodcast = document.activeElement;
+    const mac = isMacDesktopBrowser();
+    if (podcastUrlInput) podcastUrlInput.value = rssUrl;
+    if (podcastModalTitle) {
+      podcastModalTitle.textContent = mac ? tr("podcastModalTitle") : tr("podcastModalTitleOther");
+    }
+    if (podcastStepsMac) podcastStepsMac.hidden = !mac;
+    if (podcastStepsOther) podcastStepsOther.hidden = mac;
+    if (podcastModalLaunch) {
+      podcastModalLaunch.setAttribute("href", "podcast://" + location.host + "/podcast.xml");
+    }
+    podcastModal.hidden = false;
+    syncModalInert();
+    copyTextToClipboard(rssUrl).then((ok) => {
+      if (podcastModalStatus) {
+        podcastModalStatus.textContent = ok ? tr("podcastCopiedStatus") : tr("podcastManualCopyStatus");
+        podcastModalStatus.className = "status-msg podcast-modal-status " + (ok ? "is-ok" : "");
+        podcastModalStatus.hidden = false;
+      }
+      if (ok) announce(tr("podcastCopiedStatus"));
+    });
+    const firstFocus = (mac && podcastModalLaunch) ? podcastModalLaunch : (podcastModalCopy || podcastModalClose);
+    if (firstFocus) setTimeout(() => firstFocus.focus(), 20);
+  }
+
+  function closePodcastModal() {
+    if (!podcastModal || podcastModal.hidden) return;
+    podcastModal.hidden = true;
+    syncModalInert();
+    if (lastFocusedBeforePodcast && typeof lastFocusedBeforePodcast.focus === "function") {
+      lastFocusedBeforePodcast.focus();
+      lastFocusedBeforePodcast = null;
+    }
+  }
+
+  if (podcastModalClose) podcastModalClose.addEventListener("click", closePodcastModal);
+  if (podcastModal) {
+    podcastModal.addEventListener("click", (e) => {
+      if (e.target === podcastModal) closePodcastModal();
+    });
+    podcastModal.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closePodcastModal(); return; }
+      if (e.key === "Tab") {
+        const focusables = Array.from(podcastModal.querySelectorAll('button:not([hidden]):not([disabled]), a[href], input:not([disabled])'))
+          .filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+  }
+  if (podcastUrlInput) {
+    podcastUrlInput.addEventListener("click", () => { podcastUrlInput.select(); });
+    podcastUrlInput.addEventListener("focus", () => { podcastUrlInput.select(); });
+  }
+  if (podcastModalCopy) {
+    podcastModalCopy.addEventListener("click", () => {
+      copyTextToClipboard(rssUrl).then((ok) => {
+        if (!ok && podcastUrlInput) { podcastUrlInput.focus(); podcastUrlInput.select(); return; }
+        if (podcastModalStatus) {
+          podcastModalStatus.textContent = tr("podcastCopiedStatus");
+          podcastModalStatus.className = "status-msg is-ok podcast-modal-status";
+          podcastModalStatus.hidden = false;
+        }
+        podcastModalCopy.textContent = tr("rssCopied");
+        announce(tr("podcastCopiedStatus"));
+        setTimeout(() => { podcastModalCopy.textContent = tr("copyLink"); }, 2200);
+      });
+    });
+  }
+  if (podcastModalLaunch) {
+    podcastModalLaunch.addEventListener("click", () => {
+      copyTextToClipboard(rssUrl);
+    });
+  }
+  document.querySelectorAll("[data-apple-podcast-rss]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      if (isAppleMobileBrowser()) {
+        // iOS/iPadOS natively handles podcast:// direct RSS subscriptions; copy as a backup too.
+        copyTextToClipboard(rssUrl);
+        return;
+      }
+      e.preventDefault();
+      openPodcastModal();
+    });
+  });
   document.addEventListener("click", (e) => {
     const trigger = e.target.closest("[data-open-install]");
     if (!trigger) return;
@@ -2977,16 +3133,14 @@ const [
     const capText = fig ? (fig.querySelector("figcaption")?.textContent || "").replace(/\s+/g, " ").trim() : img.alt;
     if (lightboxCap) lightboxCap.textContent = capText || img.alt || "";
     photoLightbox.hidden = false;
-    bgLandmarks.forEach((el) => { el.inert = true; });
+    syncModalInert();
     if (lightboxClose) setTimeout(() => lightboxClose.focus(), 20);
   }
 
   function closePhotoLightbox() {
     if (!photoLightbox || photoLightbox.hidden) return;
     photoLightbox.hidden = true;
-    if (authModal.hidden && (!installModal || installModal.hidden)) {
-      bgLandmarks.forEach((el) => { el.inert = false; });
-    }
+    syncModalInert();
     if (lastFocusedBeforeLightbox && typeof lastFocusedBeforeLightbox.focus === "function") {
       lastFocusedBeforeLightbox.focus();
       lastFocusedBeforeLightbox = null;

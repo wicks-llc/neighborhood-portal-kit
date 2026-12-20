@@ -242,6 +242,8 @@ export interface SiteConfig {
   };
   podcast: {
     enabled: boolean;
+    /** Optional Apple Podcasts Connect directory URL (e.g. https://podcasts.apple.com/...). When omitted, direct RSS handoff with clipboard copy is used. */
+    appleUrl?: string;
     title: string;
     description: string;
     author: string;
