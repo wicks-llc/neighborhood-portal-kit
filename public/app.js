@@ -1,10 +1,15 @@
-import { INTRO_CUE, SENTENCE_CUES, LETTER_EN_PARAS } from "/shared/letter-sync.js?v=20261216p";
-import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRANSLATIONS } from "/shared/i18n.js?v=20261216p";
+const ASSET_V = new URL(import.meta.url).searchParams.get("v") || "20261220";
+const [
+  { INTRO_CUE, SENTENCE_CUES, LETTER_EN_PARAS },
+  { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRANSLATIONS }
+] = await Promise.all([
+  import("/shared/letter-sync.js?v=" + encodeURIComponent(ASSET_V)),
+  import("/shared/i18n.js?v=" + encodeURIComponent(ASSET_V))
+]);
 
 (function () {
   const CFG = window.SITE_CONFIG || {};
-  const ASSET_V = "20261216p";
-  const MAPLIBRE_V = "6.21.0";
+  const MAPLIBRE_V = "6.22.0";
   const EMPTY_LOCAL_STYLE = { version: 8, sources: {}, layers: [] };
   const STORAGE_PREFIX = CFG.storagePrefix || "hoa";
   const DEFAULT_DURATION_SEC = Number(CFG.podcast && CFG.podcast.durationSeconds) || 72;
