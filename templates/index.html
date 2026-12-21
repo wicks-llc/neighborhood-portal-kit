@@ -96,6 +96,7 @@
     </nav>
 
     <div class="header-actions">
+      <button class="size-btn" type="button" id="header-size-btn" aria-pressed="false" title="Toggle larger text"><span id="header-size-glyph" aria-hidden="true">A+</span><span class="sr-only" id="header-size-sr">Larger text</span></button>
 {{LANG_MENU_HTML}}
       <button class="alerts-on-badge" type="button" id="alerts-on-badge" data-nav="alerts" hidden>
         <img class="ico ico--sm" src="/assets/icons/bell.webp" width="16" height="16" decoding="async" alt="" aria-hidden="true">
@@ -114,7 +115,7 @@
 <section class="pulse-bar" aria-label="{{WEATHER_BAR_ARIA}}">
   <div class="pulse-inner">
     <div class="pulse-group">
-      <span class="pulse-item"><span class="pulse-dot" id="pulse-dot"></span> <span id="pulse-wx">{{WEATHER_LOADING}}</span></span>
+      <span class="pulse-item pulse-item--wx"><span class="pulse-dot" id="pulse-dot"></span> <span id="pulse-wx">{{WEATHER_LOADING}}</span></span>
       <span class="pulse-sep" aria-hidden="true">|</span>
       <span class="pulse-item">
         <img class="ico" src="/assets/icons/windmill.webp" width="19" height="19" decoding="async" alt="" aria-hidden="true">
@@ -135,7 +136,16 @@
   </div>
 </section>
 
+<div class="attrib-bar" id="attrib-bar" role="note" aria-label="About this site">
+  <div class="attrib-inner">
+    <span data-i18n-html="orientationHtml">{{ORIENTATION_HTML}}</span>
+  </div>
+</div>
+
+{{AUDIO_ELEMENT_HTML}}
+
 <main class="shell" id="main-content" tabindex="-1">
+  <div class="audio-dock-wrap" id="audio-dock-wrap" hidden></div>
   <!-- TAB 1: THIS SEASON -->
   <section id="panel-season" role="tabpanel" aria-labelledby="tab-season" data-panel="season">
     <div class="season-grid">
@@ -156,7 +166,10 @@
           </div>
 
           <figure class="neighbor-photo">
-            <img src="{{HERO_PHOTO_SRC}}" alt="{{HERO_PHOTO_ALT}}" loading="lazy">
+            <button type="button" class="photo-zoom-btn" data-zoom-photo aria-label="Enlarge photo">
+              <img src="{{HERO_PHOTO_SRC}}" alt="{{HERO_PHOTO_ALT}}" loading="lazy">
+              <span class="photo-zoom-hint" aria-hidden="true" data-i18n="enlargePhoto">Enlarge photo</span>
+            </button>
             <figcaption>
               <span data-i18n="photoCaption">{{HERO_PHOTO_CAPTION}}</span>
               <span data-i18n="photoSeason">{{HERO_PHOTO_SEASON}}</span>
@@ -186,7 +199,7 @@
 
         <section class="card card--tight">
           <div class="rail-head">
-            <h2><img class="ico ico--md" src="/assets/icons/calendar.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="datesTitle">Dates for the fridge</span></h2>
+            <h2><img class="ico ico--md" src="/assets/icons/calendar.webp" width="22" height="22" decoding="async" alt="" aria-hidden="true"><span data-i18n="datesTitle">Upcoming dates</span></h2>
             <a href="/Fridge-Sheet-Sample-Print.pdf" target="_blank" rel="noopener" data-i18n="pdfLink">1-page PDF &#8599;</a>
           </div>
           <table class="date-table">
@@ -195,6 +208,7 @@
 {{FRIDGE_ROWS_HTML}}
             </tbody>
           </table>
+          <div id="cal-status-note" class="status-msg" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
         </section>
 
         <section class="card card--tight">
@@ -208,6 +222,30 @@
         </section>
       </aside>
     </div>
+
+    <nav class="season-next-grid" aria-label="More neighborhood sections">
+      <button class="season-next-card" type="button" data-nav="map">
+        <img class="ico ico--md" src="/assets/icons/map.webp" width="22" height="22" loading="lazy" decoding="async" alt="" aria-hidden="true">
+        <div>
+          <strong data-i18n="nextMapTitle">Neighborhood map &amp; directory &rarr;</strong>
+          <span data-i18n="nextMapDesc">See ponds, alleys, trailheads, and signed-in neighbor pins.</span>
+        </div>
+      </button>
+      <button class="season-next-card" type="button" data-nav="answers">
+        <img class="ico ico--md" src="/assets/icons/answers.webp" width="22" height="22" loading="lazy" decoding="async" alt="" aria-hidden="true">
+        <div>
+          <strong data-i18n="nextAnswersTitle">Common HOA answers &rarr;</strong>
+          <span data-i18n="nextAnswersDesc">Search dues, snow plowing, trash, ARC requests, and rules.</span>
+        </div>
+      </button>
+      <button class="season-next-card" type="button" data-nav="alerts">
+        <img class="ico ico--md" src="/assets/icons/bell.webp" width="22" height="22" loading="lazy" decoding="async" alt="" aria-hidden="true">
+        <div>
+          <strong data-i18n="nextAlertsTitle">Low-noise alerts &rarr;</strong>
+          <span data-i18n="nextAlertsDesc">Get snow, dues, and seasonal updates by email or notification.</span>
+        </div>
+      </button>
+    </nav>
   </section>
 
   <!-- TAB 2: NEIGHBORHOOD MAP & PRIVATE RESIDENT DIRECTORY -->
@@ -224,6 +262,7 @@
             <button class="mode-btn" type="button" id="mode-directory" aria-pressed="false">
               <img class="ico ico--sm" src="/assets/icons/directory.webp" width="16" height="16" loading="lazy" decoding="async" alt="" aria-hidden="true">
               <span data-i18n="mapDirBtn">Resident directory</span>
+              <span class="mode-dir-badge" id="mode-dir-badge" hidden aria-hidden="true"></span>
             </button>
           </div>
           <div class="map-btns">
@@ -238,10 +277,14 @@
           <span id="dir-banner-text">Private resident directory. Tap any home pin on the map or search neighbors on the right.</span>
         </div>
         <div class="dir-preview-banner" id="map-status-banner" role="status" aria-live="polite" hidden></div>
+        <div class="map-spots-hint" id="map-spots-hint" data-i18n="mapSpotsHint">Tap any spot below to jump straight to it</div>
         <div class="map-pills" id="public-pills" role="group" aria-label="Neighborhood locations">
 {{MAP_PILLS_HTML}}
         </div>
-        <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
+        <div class="map-canvas-wrap">
+          <div id="neighborhood-map" data-basemap="streets" role="region" aria-label="{{MAP_REGION_ARIA}}"></div>
+          <div class="map-loading-overlay" id="map-loading-overlay" aria-hidden="true">Loading map…</div>
+        </div>
       </div>
 
       <aside class="map-detail" aria-label="Selected location or neighbor details">
@@ -256,9 +299,15 @@
             </div>
           </div>
           <figure class="place-photo" id="p-photo-wrap">
-            <img id="p-photo" src="{{DEFAULT_SPOT_PHOTO}}" alt="{{SITE_NAME}} neighborhood view" loading="lazy">
+            <button type="button" class="photo-zoom-btn" data-zoom-photo aria-label="Enlarge photo">
+              <img id="p-photo" src="{{DEFAULT_SPOT_PHOTO}}" alt="{{SITE_NAME}} neighborhood view" loading="lazy">
+              <span class="photo-zoom-hint" aria-hidden="true" data-i18n="enlargePhoto">Enlarge photo</span>
+            </button>
             <figcaption><span id="p-photo-cap"></span><span class="place-photo-year" id="p-photo-year"></span></figcaption>
           </figure>
+          <div class="spot-dir-cta" id="spot-dir-cta" hidden>
+            <button class="btn-portal" type="button" data-open-dir data-i18n="openDirFromSpot">Open resident directory &amp; neighbor pins &rarr;</button>
+          </div>
           <div class="owner-box">
             <div class="owner-label" data-i18n="ownerLabel">Who takes care of this</div>
             <div class="owner-val" id="p-owner"></div>
@@ -380,10 +429,10 @@
               <h3 data-i18n="channelEmailTitle">Email updates</h3>
               <p data-i18n="channelEmailDesc">Clean plain-English summaries with one-click unsubscribe in every message.</p>
             </div>
-            <div class="channel-actions" style="flex-direction:column;align-items:flex-end;gap:8px;">
+            <div class="channel-actions channel-actions--stack">
               <label class="toggle-label">
                 <input type="checkbox" id="pref-email" checked>
-                <span data-i18n="emailActiveLabel">Email active</span>
+                <span id="pref-email-label" data-i18n="emailActiveLabel">Email active</span>
               </label>
               <label class="toggle-label" id="pref-digest-row" hidden>
                 <input type="checkbox" id="pref-digest">
@@ -404,13 +453,13 @@
           <div class="rail-head">
             <h2><img class="ico ico--md" src="/assets/icons/sun.webp" width="22" height="22" loading="lazy" decoding="async" alt="" aria-hidden="true"><span data-i18n="installCardTitle">Add to your Home Screen</span></h2>
           </div>
-          <p id="install-card-desc" style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="installCardDesc">Put {{SHORT_NAME}} on your phone like a regular app for 1-tap access and phone alerts. No app store needed.</p>
+          <p id="install-card-desc" style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="installCardDesc">Put {{SHORT_NAME}} on your Home Screen like a regular app for 1-tap access and alerts. No app store needed.</p>
           <div id="install-installed-badge" class="signed-badge" hidden>
             <span class="auth-dot"></span>
             <span data-i18n="installInstalled">Installed on this device</span>
           </div>
           <div class="podcast-links" id="install-card-actions">
-            <button class="btn-portal" type="button" id="install-app-btn" data-open-install data-i18n="installAppBtn">Install on phone</button>
+            <button class="btn-portal" type="button" id="install-app-btn" data-open-install data-i18n="installAppBtn">Add to Home Screen</button>
             <button class="btn-ghost" type="button" data-open-install="guide" data-i18n="installStepsBtn">See 3-step guide</button>
           </div>
         </section>
@@ -440,6 +489,8 @@
       <div class="stat-card"><div class="stat-val" id="adm-stat-push">--</div><div class="stat-lbl">Subscribed push devices</div></div>
       <div class="stat-card"><div class="stat-val" id="adm-stat-req">--</div><div class="stat-lbl">Pending access requests</div></div>
     </div>
+
+    <div id="adm-stewardship-banner" class="status-msg adm-stewardship-bar" role="status" hidden></div>
 
     <div class="admin-grid">
       <div class="card">
@@ -645,11 +696,6 @@
   <span class="footer-oss-note" data-i18n-html="footerOssHtml">Wish your neighborhood had a site like this? Steal the code! It's free and open source on <a href="https://github.com/wicks-llc/neighborhood-portal-kit" target="_blank" rel="noopener">GitHub</a> with starter skills you can hand to your AI assistant to build your own.</span>
 </footer>
 
-<button class="resume-follow-btn" type="button" id="resume-follow-btn" hidden>
-  <span class="resume-dot" aria-hidden="true"></span>
-  <span data-i18n="resumeFollow">Jump to current line</span>
-</button>
-
 <!-- SIGN-IN / ACCOUNT MODAL -->
 <div class="modal-backdrop" id="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
   <div class="modal-card">
@@ -675,8 +721,11 @@
           <label for="login-code" data-i18n="modalCodeLabel">6-digit code</label>
           <input class="field-input" id="login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" style="font-family:var(--mono);font-size:1.35rem;letter-spacing:0.24em;text-align:center;">
         </div>
-        <button class="btn-portal btn-portal--pine" type="submit" data-i18n="signIn">Sign in</button>
-        <button class="btn-ghost" type="button" id="login-change-email-btn" style="justify-content:center;" data-i18n="modalDiffEmail">Use a different email</button>
+        <button class="btn-portal btn-portal--pine" type="submit" id="login-verify-submit-btn" data-i18n="signIn">Sign in</button>
+        <div class="field-row-2">
+          <button class="btn-ghost" type="button" id="login-resend-btn" style="justify-content:center;" data-i18n="resendCode">Resend code</button>
+          <button class="btn-ghost" type="button" id="login-change-email-btn" style="justify-content:center;" data-i18n="modalDiffEmail">Use a different email</button>
+        </div>
       </form>
 
       <div id="login-status" class="status-msg" role="status" aria-live="polite" hidden></div>
@@ -723,11 +772,12 @@
           <span class="auth-dot"></span>
           <span id="prof-account-summary"></span>
         </div>
-        <div class="field-group">
-          <label for="prof-display-name">Household name in directory</label>
-          <input class="field-input" id="prof-display-name" required>
-        </div>
-        <div class="field-row-2">
+        <fieldset class="prof-fieldset">
+          <legend>Your household (shared at your address)</legend>
+          <div class="field-group">
+            <label for="prof-display-name">Household name in directory</label>
+            <input class="field-input" id="prof-display-name" required>
+          </div>
           <div class="field-group">
             <label for="prof-committee">Committee (optional)</label>
             <select class="field-select" id="prof-committee">
@@ -735,22 +785,25 @@
             </select>
           </div>
           <div class="field-group">
-            <label for="prof-phone">My phone (optional)</label>
-            <input class="field-input" id="prof-phone" type="tel">
+            <label for="prof-bio">Neighbor note (optional)</label>
+            <textarea class="field-textarea" id="prof-bio" style="min-height:76px;" placeholder="e.g. Happy to share garden cuttings or walk dogs nearby"></textarea>
           </div>
-        </div>
-        <div class="field-group">
-          <label for="prof-bio">Neighbor note (optional)</label>
-          <textarea class="field-textarea" id="prof-bio" style="min-height:76px;" placeholder="e.g. Happy to share garden cuttings or walk dogs nearby"></textarea>
-        </div>
-        <div id="prof-privacy-lock-note" class="status-msg is-err" hidden>Directory visibility for your household is locked by a site admin. Contact the Board before turning switches back on.</div>
-        <p class="prof-consent-note" id="prof-consent-note">Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.</p>
-        <div class="field-stack" style="gap:8px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
+          <div id="prof-privacy-lock-note" class="status-msg is-err" hidden>Directory visibility for your household is locked by a site admin. Contact the Board before turning switches back on.</div>
           <label class="toggle-label"><input type="checkbox" id="prof-show-dir"><span>Show my household in the private resident directory</span></label>
           <label class="toggle-label"><input type="checkbox" id="prof-show-map"><span>Show our home pin on the signed-in neighbor map</span></label>
+        </fieldset>
+
+        <fieldset class="prof-fieldset">
+          <legend>Your personal settings (only for your login)</legend>
+          <div class="field-group">
+            <label for="prof-phone">My phone (optional)</label>
+            <input class="field-input" id="prof-phone" type="tel" placeholder="(555) 555-0199">
+          </div>
           <label class="toggle-label"><input type="checkbox" id="prof-show-email"><span>Share my email with signed-in neighbors</span></label>
           <label class="toggle-label"><input type="checkbox" id="prof-show-phone"><span>Share my phone number with signed-in neighbors</span></label>
-        </div>
+        </fieldset>
+
+        <p class="prof-consent-note" id="prof-consent-note">Saving records your household's directory privacy consent. Only signed-in neighbors ever see directory entries. Changes here only update this site, not your official HOA billing account.</p>
         <div id="prof-status" class="status-msg" role="status" aria-live="polite" hidden></div>
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;">
           <button class="btn-portal btn-portal--pine" type="submit">Save privacy settings</button>
@@ -799,9 +852,10 @@
 
     <p class="install-modal-note" id="install-modal-context" hidden></p>
 
-    <div class="install-platform-tabs" role="group" aria-label="Choose your phone type">
+    <div class="install-platform-tabs" role="group" aria-label="Choose your device type">
       <button class="seg-btn" type="button" id="install-tab-ios" data-install-os="ios" aria-pressed="true">iPhone / iPad</button>
       <button class="seg-btn" type="button" id="install-tab-android" data-install-os="android" aria-pressed="false">Android</button>
+      <button class="seg-btn" type="button" id="install-tab-desktop" data-install-os="desktop" aria-pressed="false">Desktop</button>
     </div>
 
     <!-- iPhone / iPad visual steps -->
@@ -875,11 +929,114 @@
       </ol>
     </div>
 
+    <!-- Desktop (Mac / Windows) browser steps -->
+    <div id="install-view-desktop" class="install-steps-wrap" hidden>
+      <div class="install-native-box" id="install-desktop-native-box" hidden>
+        <p style="font-size:0.9rem;color:var(--body);margin-bottom:10px;">Your browser supports 1-click app install.</p>
+        <button class="btn-portal btn-portal--pine" type="button" id="install-desktop-trigger-btn" style="width:100%;justify-content:center;">Install {{SHORT_NAME}} now</button>
+      </div>
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong>In Chrome or Edge</strong>
+            <p>Click the small <strong>Install</strong> icon on the right side of the address bar (or open the browser menu &rarr; <strong>Cast, save, and share</strong> &rarr; <strong>Install page as app</strong>).</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong>In Safari on Mac</strong>
+            <p>In the top menu bar, click <strong>File &rarr; Add to Dock</strong>, then click <strong>Add</strong>.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">3</span>
+          <div class="install-step-body">
+            <strong>Turn on desktop alerts anytime</strong>
+            <p>You don't have to install to get desktop notifications—sign in and click <strong>Enable on this device</strong> under Alerts in Safari, Chrome, Edge, or Firefox.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
     <div id="install-modal-status" class="status-msg" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
   </div>
 </div>
 
-<!-- PRINT-ONLY 1-PAGE FRIDGE SHEET -->
+<!-- PODCAST SUBSCRIBE MODAL (Desktop / cross-platform RSS handoff) -->
+<div class="modal-backdrop" id="podcast-modal" hidden role="dialog" aria-modal="true" aria-labelledby="podcast-modal-title">
+  <div class="modal-card podcast-modal-card">
+    <div class="modal-head">
+      <h2 id="podcast-modal-title" data-i18n="podcastModalTitle">Follow in Apple Podcasts</h2>
+      <button class="modal-close" type="button" id="podcast-modal-close" aria-label="Close podcast instructions">&times;</button>
+    </div>
+
+    <div id="podcast-modal-status" class="status-msg is-ok podcast-modal-status" role="status" aria-live="polite" data-i18n="podcastCopiedStatus">Feed link copied to your clipboard.</div>
+
+    <div class="podcast-url-row">
+      <input type="text" class="podcast-url-input" id="podcast-url-input" readonly value="{{PODCAST_FEED_URL}}" aria-label="Podcast feed link">
+      <button type="button" class="btn-ghost podcast-copy-btn" id="podcast-modal-copy" data-i18n="copyLink">Copy link</button>
+    </div>
+
+    <div id="podcast-steps-mac" class="install-steps-wrap">
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastMacStep1Title">Click Open Apple Podcasts below</strong>
+            <p data-i18n="podcastMacStep1Body">On Mac, Apple Podcasts opens an empty "Podcast URL" box for direct neighborhood feeds.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastMacStep2Title">Press ⌘V to paste, then click Follow</strong>
+            <p data-i18n="podcastMacStep2Body">The link is already on your clipboard. You can also choose Edit → Paste in the menu bar.</p>
+          </div>
+        </li>
+      </ol>
+      <a class="btn-portal podcast-launch-btn" id="podcast-modal-launch" href="{{PODCAST_PROTO_URL}}">
+        <svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg>
+        <span data-i18n="openApplePodcasts">Open Apple Podcasts</span>
+      </a>
+    </div>
+
+    <div id="podcast-steps-other" class="install-steps-wrap" hidden>
+      <ol class="install-steps">
+        <li>
+          <span class="install-step-num" aria-hidden="true">1</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastOtherStep1Title">Open your podcast app</strong>
+            <p data-i18n="podcastOtherStep1Body">Works in Apple Podcasts, Pocket Casts, Overcast, AntennaPod, or YouTube Music.</p>
+          </div>
+        </li>
+        <li>
+          <span class="install-step-num" aria-hidden="true">2</span>
+          <div class="install-step-body">
+            <strong data-i18n="podcastOtherStep2Title">Choose "Follow by URL" and paste</strong>
+            <p data-i18n="podcastOtherStep2Body">Paste the copied link (Ctrl+V or Paste) and tap Follow to get new briefings automatically.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <p class="podcast-modal-foot" data-i18n="podcastModalFootnote">Using Pocket Casts, Overcast, or another app? Paste this same link into its Add by URL option.</p>
+  </div>
+</div>
+
+<!-- PHOTO LIGHTBOX MODAL -->
+<div class="modal-backdrop lightbox-backdrop" id="photo-lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-caption">
+  <div class="lightbox-card">
+    <div class="lightbox-top">
+      <span class="lightbox-caption" id="lightbox-caption"></span>
+      <button class="modal-close" type="button" id="lightbox-close" aria-label="Close photo">&times;</button>
+    </div>
+    <img class="lightbox-img" id="lightbox-img" src="" alt="">
+  </div>
+</div>
+
+<!-- PRINT-ONLY 1-PAGE REFERENCE SHEET -->
 <article class="print-only-sheet" aria-hidden="true">
 {{PRINT_SHEET_HTML}}
 </article>

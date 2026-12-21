@@ -1,10 +1,15 @@
-import { INTRO_CUE, SENTENCE_CUES, LETTER_EN_PARAS } from "/shared/letter-sync.js?v=20261216p";
-import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRANSLATIONS } from "/shared/i18n.js?v=20261216p";
+const ASSET_V = new URL(import.meta.url).searchParams.get("v") || "20261220";
+const [
+  { INTRO_CUE, SENTENCE_CUES, LETTER_EN_PARAS },
+  { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRANSLATIONS }
+] = await Promise.all([
+  import("/shared/letter-sync.js?v=" + encodeURIComponent(ASSET_V)),
+  import("/shared/i18n.js?v=" + encodeURIComponent(ASSET_V))
+]);
 
 (function () {
   const CFG = window.SITE_CONFIG || {};
-  const ASSET_V = "20261216p";
-  const MAPLIBRE_V = "6.21.0";
+  const MAPLIBRE_V = "6.22.0";
   const EMPTY_LOCAL_STYLE = { version: 8, sources: {}, layers: [] };
   const STORAGE_PREFIX = CFG.storagePrefix || "hoa";
   const DEFAULT_DURATION_SEC = Number(CFG.podcast && CFG.podcast.durationSeconds) || 72;
@@ -178,22 +183,56 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const printBtn = document.getElementById("print-sheet-btn");
   if (printBtn) printBtn.addEventListener("click", () => window.print());
 
+  // Copy text to clipboard with execCommand fallback
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopyText(text));
+    }
+    return Promise.resolve(fallbackCopyText(text));
+  }
+  function fallbackCopyText(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
   // Copy podcast RSS feed URL
   const rssUrl = location.origin + "/podcast.xml";
+  const podcastCopyTimers = new WeakMap();
   document.querySelectorAll("[data-copy-rss]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const label = btn.querySelector("span") || btn;
-      const orig = label.textContent;
-      const done = () => {
+      const inAlerts = Boolean(btn.closest(".alerts-layout"));
+      const noteEl = document.getElementById(inAlerts ? "alerts-podcast-note" : "podcast-copy-note");
+      copyTextToClipboard(rssUrl).then((ok) => {
+        if (!ok) {
+          prompt("Copy podcast feed link:", rssUrl);
+          return;
+        }
         label.textContent = tr("rssCopied");
-        announce(tr("rssCopied"));
-        setTimeout(() => { label.textContent = btn.closest(".alerts-layout") ? tr("copyRssFeed") : tr("copyRss"); }, 1800);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(rssUrl).then(done).catch(() => { prompt("Copy podcast RSS feed URL:", rssUrl); });
-      } else {
-        prompt("Copy podcast RSS feed URL:", rssUrl);
-      }
+        announce(tr("rssCopiedHint"));
+        if (noteEl) {
+          noteEl.textContent = tr("rssCopiedHint");
+          noteEl.hidden = false;
+        }
+        clearTimeout(podcastCopyTimers.get(btn));
+        podcastCopyTimers.set(btn, setTimeout(() => {
+          label.textContent = inAlerts ? tr("copyRssFeed") : tr("copyRss");
+        }, 2400));
+      });
     });
   });
 
@@ -202,10 +241,12 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   // -------------------------------------------------------------------------
   const tabs = Array.from(document.querySelectorAll("[data-tab]"));
   const panels = Array.from(document.querySelectorAll("[data-panel]"));
+  let currentTab = "season";
   function showTab(id, pushHash, focusTab) {
     if (id === "admin" && (!authState.authenticated || (authState.resident.role !== "admin" && authState.resident.role !== "board"))) {
       id = "season";
     }
+    currentTab = id;
     tabs.forEach((t) => {
       const active = t.dataset.tab === id;
       t.setAttribute("aria-selected", active ? "true" : "false");
@@ -219,7 +260,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       setTimeout(() => { if (mapInstance) mapInstance.resize(); }, 60);
     }
     if (id === "admin") loadAdminOverview();
-    if (id !== "season" && resumeFollowBtn) resumeFollowBtn.hidden = true;
+    if (typeof updatePlayerFloat === "function") updatePlayerFloat();
   }
   tabs.forEach((t) => {
     t.addEventListener("click", () => showTab(t.dataset.tab, true, false));
@@ -255,26 +296,82 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
       return;
     }
+    const copyBtn = e.target.closest("[data-copy-text]");
+    if (copyBtn) {
+      const txt = copyBtn.getAttribute("data-copy-text") || "";
+      if (!txt) return;
+      const done = () => {
+        copyBtn.textContent = tr("copiedMailAddr") || "Address copied";
+        announce(tr("copiedMailAddr") || "Address copied");
+        setTimeout(() => { copyBtn.textContent = tr("copyMailAddr") || "Copy mailing address"; }, 2200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(() => { prompt("Copy mailing address:", txt); });
+      } else {
+        prompt("Copy mailing address:", txt);
+      }
+      return;
+    }
     const icsBtn = e.target.closest("[data-ics]");
     if (icsBtn) {
       const ev = EV[icsBtn.dataset.ics];
       if (!ev) return;
       const tzid = CFG.timezone || "America/New_York";
+      const fileName = icsBtn.dataset.ics + ".ics";
       const ics = ["BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","DTSTART;TZID="+tzid+":"+ev.s,"DTEND;TZID="+tzid+":"+ev.e,"SUMMARY:"+ev.t,"LOCATION:"+ev.l,"DESCRIPTION:"+ev.d,"END:VEVENT","END:VCALENDAR"].join("\r\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
-      a.download = icsBtn.dataset.ics + ".ics";
+      a.download = fileName;
       a.click();
       icsBtn.textContent = tr("addedToCal");
       announce(tr("addedToCal"));
       setTimeout(() => { icsBtn.textContent = tr("addToCal"); }, 1800);
+      const noteEl = document.getElementById("cal-status-note");
+      if (noteEl) {
+        const gcalUrl =
+          "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+          "&text=" + encodeURIComponent(ev.t || "") +
+          "&dates=" + encodeURIComponent((ev.s || "") + "/" + (ev.e || "")) +
+          "&ctz=" + encodeURIComponent(tzid) +
+          "&details=" + encodeURIComponent(ev.d || "") +
+          "&location=" + encodeURIComponent(ev.l || "");
+        const baseMsg = (tr("calSavedNote") || "Saved {file}. Open it to add to your calendar, or use ").replace("{file}", fileName);
+        noteEl.textContent = "";
+        noteEl.className = "status-msg is-ok";
+        noteEl.appendChild(document.createTextNode(baseMsg));
+        const gLink = document.createElement("a");
+        gLink.href = gcalUrl;
+        gLink.rel = "noopener";
+        if (!isCoarsePointer()) gLink.target = "_blank";
+        gLink.textContent = tr("googleCalLink") || "Google Calendar ↗";
+        noteEl.appendChild(gLink);
+        noteEl.hidden = false;
+      }
     }
   });
 
+  // On touch phones/tablets, open external web links (not PDFs) in the same tab so the
+  // browser Back button and edge-swipe always return directly to this neighborhood site.
+  function isCoarsePointer() {
+    return Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  }
+  function normalizeExternalLinksForTouch(root) {
+    if (!isCoarsePointer()) return;
+    (root || document).querySelectorAll('a[target="_blank"]').forEach((a) => {
+      const href = a.getAttribute("href") || "";
+      if (/\.pdf(?:$|\?)/i.test(href)) return;
+      a.removeAttribute("target");
+    });
+  }
+  normalizeExternalLinksForTouch(document);
+
   // -------------------------------------------------------------------------
-  // AUDIO PLAYER + SYNCED READ-ALONG HIGHLIGHT + SMART AUTO-SCROLL
+  // AUDIO PLAYER + SINGLE FLOATING BAR + SYNCED READ-ALONG + RELIABLE FOLLOW
   // -------------------------------------------------------------------------
   const audio = document.getElementById("letter-audio");
+  const playerEl = document.getElementById("audio-player");
+  const listenSlotEl = document.getElementById("listen-slot");
+  const audioDockEl = document.getElementById("audio-dock-wrap");
   const playBtn = document.getElementById("play-toggle");
   const playIco = document.getElementById("play-ico");
   const playLbl = document.getElementById("play-label");
@@ -288,27 +385,152 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const introCueEl = document.getElementById("audio-intro-cue");
   const letterBodyEl = document.getElementById("letter-body");
   const followBtn = document.getElementById("follow-toggle");
-  const resumeFollowBtn = document.getElementById("resume-follow-btn");
+  const dismissPlayerBtn = document.getElementById("player-dismiss-btn");
   const siteHeaderEl = document.getElementById("site-header");
+  const mainNavWrapEl = document.querySelector(".main-nav-wrap");
 
   const prefersReducedMotion = () => Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const fmt = (s) => (isFinite(s) ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : DEFAULT_DURATION_STR);
 
-  let followEnabled = true;
-  let userDetached = false;
-  let autoScrollingUntil = 0;
+  let followEnabled = false;
+  let floatArmed = false;
+  let playerFloatMode = "inline"; // "inline" | "fixed" | "sticky"
+  let floatRafId = null;
+  let followGraceUntil = 0;
+  let lastWordScrollAt = 0;
+  let touchStartY = null;
+  let touchInPlayer = false;
+  let pointerOnScrollbar = false;
   let activeSentId = null;
-  let activeWordEl = null;
   let rafId = null;
   let raWordNodes = [];
   let raSentNodes = [];
+
+  function syncFollowButton() {
+    if (!followBtn) return;
+    followBtn.setAttribute("aria-pressed", followEnabled ? "true" : "false");
+    followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+  }
+
+  function getStickyHeaderBottom() {
+    if (!siteHeaderEl) return 0;
+    const pos = getComputedStyle(siteHeaderEl).position;
+    if (pos !== "sticky" && pos !== "fixed") return 0;
+    return Math.max(0, Math.round(siteHeaderEl.getBoundingClientRect().bottom));
+  }
+
+  function getDockTop() {
+    return getStickyHeaderBottom() + 8;
+  }
+
+  function getBottomChromeHeight() {
+    if (!mainNavWrapEl) return 0;
+    const pos = getComputedStyle(mainNavWrapEl).position;
+    if (pos !== "fixed" && pos !== "sticky") return 0;
+    return Math.max(0, Math.round(mainNavWrapEl.getBoundingClientRect().height));
+  }
+
+  function reparentPlayer(targetParent) {
+    if (!playerEl || !targetParent || playerEl.parentNode === targetParent) return;
+    const activeEl = document.activeElement;
+    const hadFocus = Boolean(activeEl && playerEl.contains(activeEl));
+    targetParent.appendChild(playerEl);
+    if (hadFocus && typeof activeEl.focus === "function") {
+      try { activeEl.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+
+  function updatePlayerFloat() {
+    floatRafId = null;
+    if (!playerEl || !listenSlotEl || !audioDockEl) return;
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    const dockTop = getDockTop();
+    let nextMode = "inline";
+
+    if (floatArmed) {
+      if (currentTab !== "season") {
+        nextMode = "sticky";
+      } else {
+        const slotRect = listenSlotEl.getBoundingClientRect();
+        if (slotRect.width > 0 && slotRect.top <= dockTop) {
+          nextMode = "fixed";
+        }
+      }
+    }
+
+    if (nextMode === "inline") {
+      reparentPlayer(listenSlotEl);
+      listenSlotEl.style.minHeight = "";
+      audioDockEl.hidden = true;
+      audioDockEl.classList.remove("is-fixed", "is-sticky-band");
+      audioDockEl.style.top = "";
+      audioDockEl.style.left = "";
+      audioDockEl.style.width = "";
+      playerEl.classList.remove("is-floating");
+      if (!isPlaying) floatArmed = false;
+    } else if (nextMode === "fixed") {
+      const prevH = Math.ceil(playerEl.getBoundingClientRect().height);
+      if (prevH > 0) listenSlotEl.style.minHeight = prevH + "px";
+      const slotRect = listenSlotEl.getBoundingClientRect();
+      const maxW = Math.max(240, window.innerWidth - 20);
+      const w = Math.min(Math.round(slotRect.width), maxW);
+      const left = Math.max(10, Math.min(Math.round(slotRect.left), window.innerWidth - w - 10));
+      reparentPlayer(audioDockEl);
+      audioDockEl.hidden = false;
+      audioDockEl.classList.add("is-fixed");
+      audioDockEl.classList.remove("is-sticky-band");
+      audioDockEl.style.top = dockTop + "px";
+      audioDockEl.style.left = left + "px";
+      audioDockEl.style.width = w + "px";
+      playerEl.classList.add("is-floating");
+      const floatedH = Math.ceil(playerEl.getBoundingClientRect().height);
+      if (floatedH > 0) listenSlotEl.style.minHeight = floatedH + "px";
+    } else {
+      reparentPlayer(audioDockEl);
+      listenSlotEl.style.minHeight = "";
+      audioDockEl.hidden = false;
+      audioDockEl.classList.add("is-sticky-band");
+      audioDockEl.classList.remove("is-fixed");
+      audioDockEl.style.top = dockTop + "px";
+      audioDockEl.style.left = "";
+      audioDockEl.style.width = "";
+      playerEl.classList.add("is-floating");
+    }
+
+    playerFloatMode = nextMode;
+    const isActivePlayer = isPlaying || playerFloatMode !== "inline";
+    playerEl.classList.toggle("is-active", isActivePlayer);
+    if (followBtn) {
+      followBtn.hidden = !isActivePlayer;
+    }
+    if (dismissPlayerBtn) {
+      dismissPlayerBtn.hidden = !(playerFloatMode !== "inline" && !isPlaying);
+    }
+  }
+
+  function scheduleFloatSync() {
+    if (floatRafId !== null) return;
+    floatRafId = requestAnimationFrame(updatePlayerFloat);
+  }
+
+  function syncAudioNoteCopy() {
+    const audioNoteEl = document.getElementById("audio-meta-note");
+    if (!audioNoteEl) return;
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    if (currentLang === "en") {
+      audioNoteEl.textContent = isPlaying ? tr("audioNotePlaying") : tr("audioNoteEn");
+    } else {
+      audioNoteEl.textContent = tr("audioNoteTranslated");
+    }
+  }
+
+  syncFollowButton();
 
   function buildSyncedLetter(lang) {
     if (!letterBodyEl) return;
     raWordNodes = [];
     raSentNodes = [];
     activeSentId = null;
-    activeWordEl = null;
     letterBodyEl.innerHTML = "";
 
     if (lang === "en" || !LETTER_TRANSLATIONS[lang]) {
@@ -323,39 +545,93 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             sSpan.className = "ra-sent";
             sSpan.dataset.s = String(sent.s);
             sSpan.dataset.e = String(sent.e);
-            sSpan.tabIndex = 0;
             raSentNodes.push({ id: sent.id, s: sent.s, e: sent.e, el: sSpan });
           }
           if (sent.html) {
             sSpan.innerHTML = sent.html;
           } else {
-            sent.w.forEach((w, wIdx) => {
-              if (wIdx > 0) sSpan.appendChild(document.createTextNode(" "));
-              const wSpan = document.createElement("span");
-              if (w.s !== undefined) {
-                wSpan.className = "ra-word";
-                wSpan.dataset.s = String(w.s);
-                wSpan.dataset.e = String(w.e);
-                raWordNodes.push({ s: w.s, e: w.e, el: wSpan, sid: sent.id });
-              }
+            // Group consecutive words sharing the same link href or bold styling into a single
+            // semantic <a> or <strong> element so multi-word links keep one continuous underline,
+            // one tap target, and one visited/focus state while preserving word-level highlighting.
+            const words = sent.w || [];
+            let i = 0;
+            while (i < words.length) {
+              if (i > 0) sSpan.appendChild(document.createTextNode(" "));
+              const w = words[i];
               const f = w.f || {};
+
               if (f.href) {
+                const href = f.href;
+                const ext = Boolean(f.ext);
                 const a = document.createElement("a");
-                a.href = f.href;
-                if (f.ext) { a.target = "_blank"; a.rel = "noopener"; }
-                a.textContent = w.t;
-                wSpan.appendChild(a);
-                if (f.punctAfter) wSpan.appendChild(document.createTextNode(f.punctAfter));
+                a.href = href;
+                if (ext) { a.target = "_blank"; a.rel = "noopener"; }
+                let trailingPunct = "";
+                let j = i;
+                while (j < words.length) {
+                  const cw = words[j];
+                  const cf = cw.f || {};
+                  if (cf.href !== href || Boolean(cf.ext) !== ext) break;
+                  if (j > i) a.appendChild(document.createTextNode(" "));
+                  const wSpan = document.createElement("span");
+                  if (cw.s !== undefined) {
+                    wSpan.className = "ra-word";
+                    wSpan.dataset.s = String(cw.s);
+                    wSpan.dataset.e = String(cw.e);
+                    raWordNodes.push({ s: cw.s, e: cw.e, el: wSpan, sid: sent.id });
+                  }
+                  wSpan.textContent = cw.t;
+                  a.appendChild(wSpan);
+                  j++;
+                  if (cf.punctAfter) {
+                    trailingPunct = cf.punctAfter;
+                    break;
+                  }
+                }
+                sSpan.appendChild(a);
+                if (trailingPunct) sSpan.appendChild(document.createTextNode(trailingPunct));
+                i = j;
               } else if (f.b) {
                 const strong = document.createElement("strong");
-                strong.textContent = w.t;
-                wSpan.appendChild(strong);
-                if (f.punctAfter) wSpan.appendChild(document.createTextNode(f.punctAfter));
+                let trailingPunct = "";
+                let j = i;
+                while (j < words.length) {
+                  const cw = words[j];
+                  const cf = cw.f || {};
+                  if (cf.href || !cf.b) break;
+                  if (j > i) strong.appendChild(document.createTextNode(" "));
+                  const wSpan = document.createElement("span");
+                  if (cw.s !== undefined) {
+                    wSpan.className = "ra-word";
+                    wSpan.dataset.s = String(cw.s);
+                    wSpan.dataset.e = String(cw.e);
+                    raWordNodes.push({ s: cw.s, e: cw.e, el: wSpan, sid: sent.id });
+                  }
+                  wSpan.textContent = cw.t;
+                  strong.appendChild(wSpan);
+                  j++;
+                  if (cf.punctAfter) {
+                    trailingPunct = cf.punctAfter;
+                    break;
+                  }
+                }
+                sSpan.appendChild(strong);
+                if (trailingPunct) sSpan.appendChild(document.createTextNode(trailingPunct));
+                i = j;
               } else {
+                const wSpan = document.createElement("span");
+                if (w.s !== undefined) {
+                  wSpan.className = "ra-word";
+                  wSpan.dataset.s = String(w.s);
+                  wSpan.dataset.e = String(w.e);
+                  raWordNodes.push({ s: w.s, e: w.e, el: wSpan, sid: sent.id });
+                }
                 wSpan.textContent = w.t;
+                sSpan.appendChild(wSpan);
+                if (f.punctAfter) sSpan.appendChild(document.createTextNode(f.punctAfter));
+                i++;
               }
-              sSpan.appendChild(wSpan);
-            });
+            }
           }
           p.appendChild(sSpan);
         });
@@ -376,7 +652,6 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
             sSpan.className = "ra-sent";
             sSpan.dataset.s = String(cue[0]);
             sSpan.dataset.e = String(cue[1]);
-            sSpan.tabIndex = 0;
             raSentNodes.push({ id: seg.id, s: cue[0], e: cue[1], el: sSpan });
           }
           p.appendChild(sSpan);
@@ -385,12 +660,12 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       });
     }
     syncReadAlong(audio ? (audio.currentTime || 0) : 0, false);
+    normalizeExternalLinksForTouch(letterBodyEl);
   }
 
   function seekToTimestamp(sec) {
-    if (!isFinite(sec)) return;
-    userDetached = false;
-    if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+    if (!isFinite(sec) || !audio) return;
+    if (followEnabled) followGraceUntil = performance.now() + 600;
     const target = Math.max(0, sec + 0.01);
     const startPlay = () => {
       audio.currentTime = target;
@@ -399,7 +674,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         audio.play().catch(() => {});
       }
       renderClock();
-      syncReadAlong(target, true);
+      syncReadAlong(target, false);
+      if (followEnabled) {
+        const el = findScrollTargetForTime(target);
+        if (el) scrollIntoReadingBand(el, true);
+      }
     };
     if (audio.readyState >= 1) startPlay();
     else {
@@ -409,7 +688,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
 
   if (letterBodyEl) {
+    // Only allow tap-to-jump while audio is already playing so resting a thumb or scrolling
+    // on mobile/tablet never ambushes a reader with sudden audio playback.
     letterBodyEl.addEventListener("click", (e) => {
+      if (!audio || audio.paused) return;
       if (e.target.closest("a")) return;
       const wordEl = e.target.closest(".ra-word");
       const sentEl = e.target.closest(".ra-sent");
@@ -418,6 +700,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       seekToTimestamp(parseFloat(targetEl.dataset.s));
     });
     letterBodyEl.addEventListener("keydown", (e) => {
+      if (!audio || audio.paused) return;
       if (e.key !== "Enter" && e.key !== " ") return;
       if (e.target.closest("a")) return;
       const sentEl = e.target.closest(".ra-sent");
@@ -427,82 +710,180 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     });
   }
 
+  function isInIntroCue(t) {
+    return Boolean(INTRO_CUE && INTRO_CUE.end > INTRO_CUE.start && t >= INTRO_CUE.start && t <= INTRO_CUE.end);
+  }
+
+  function findMatchedSentence(t) {
+    if (!raSentNodes.length) return null;
+    let direct = null;
+    for (let i = 0; i < raSentNodes.length; i++) {
+      const s = raSentNodes[i];
+      if (t >= s.s - 0.08 && t <= s.e + 0.12) {
+        direct = s;
+      }
+    }
+    if (direct) return direct;
+    if (isInIntroCue(t)) return null;
+    // Bridge natural pauses between sentences/paragraphs (<= 2s) so highlight and follow stay steady.
+    for (let i = 0; i < raSentNodes.length - 1; i++) {
+      const prev = raSentNodes[i];
+      const next = raSentNodes[i + 1];
+      const gap = next.s - prev.e;
+      if (t > prev.e && t < next.s && gap > 0 && gap <= 2.0) {
+        return prev;
+      }
+    }
+    return null;
+  }
+
+  function findScrollTargetForTime(t) {
+    const matched = findMatchedSentence(t);
+    if (matched) return matched.el;
+    if (!raSentNodes.length) return letterBodyEl;
+    if (isInIntroCue(t) || t < raSentNodes[0].s) {
+      if (introCueEl && !introCueEl.hidden) return introCueEl;
+      return raSentNodes[0].el;
+    }
+    for (let i = 0; i < raSentNodes.length; i++) {
+      if (t < raSentNodes[i].s) return raSentNodes[i].el;
+    }
+    return raSentNodes[raSentNodes.length - 1].el;
+  }
+
+  function getTopObstructionHeight() {
+    const headerBottom = getStickyHeaderBottom();
+    if (!playerEl) return headerBottom;
+    if (playerFloatMode !== "inline") {
+      const pRect = playerEl.getBoundingClientRect();
+      if (pRect.height > 0 && pRect.bottom > headerBottom) {
+        return Math.ceil(pRect.bottom);
+      }
+    } else if (floatArmed) {
+      const pH = Math.ceil(playerEl.getBoundingClientRect().height);
+      if (pH > 0) return getDockTop() + pH;
+    }
+    return headerBottom;
+  }
+
   function scrollIntoReadingBand(el, force) {
-    if (!el || !followEnabled || (userDetached && !force)) return;
+    if (!el || !followEnabled) return;
     const seasonPanel = document.getElementById("panel-season");
     if (seasonPanel && seasonPanel.hidden) return;
     const rect = el.getBoundingClientRect();
-    const headerPos = siteHeaderEl ? getComputedStyle(siteHeaderEl).position : "static";
-    const headerH = headerPos === "sticky" || headerPos === "fixed" ? siteHeaderEl.getBoundingClientRect().height : 0;
-    const topBound = headerH + 36;
-    const bottomBound = window.innerHeight * 0.68;
-    if (!force && rect.top >= topBound && rect.bottom <= bottomBound) return;
-    const desiredTop = Math.max(headerH + 48, window.innerHeight * 0.34);
-    const targetY = Math.max(0, window.scrollY + rect.top - desiredTop);
-    autoScrollingUntil = performance.now() + 850;
+    if (rect.width === 0 && rect.height === 0) return;
+
+    const topChrome = getTopObstructionHeight();
+    const bottomChrome = getBottomChromeHeight();
+    const viewH = window.innerHeight;
+    const safeTop = topChrome + 20;
+    const safeBottom = Math.max(safeTop + 72, viewH - bottomChrome - 24);
+    const bandH = safeBottom - safeTop;
+    const bandTop = safeTop + Math.min(36, bandH * 0.1);
+    const bandBottom = safeTop + bandH * 0.74;
+
+    if (!force && rect.top >= bandTop && rect.bottom <= bandBottom) return;
+    const desiredTop = safeTop + Math.min(72, bandH * 0.22);
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewH);
+    const targetY = Math.max(0, Math.min(maxScroll, window.scrollY + rect.top - desiredTop));
+    if (Math.abs(targetY - window.scrollY) < 4) return;
     window.scrollTo({ top: targetY, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
 
-  function markUserDetached() {
-    if (!audio || audio.paused || !followEnabled) return;
-    if (performance.now() < autoScrollingUntil) return;
-    const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
-    if (!activeSentObj) return;
-    const rect = activeSentObj.el.getBoundingClientRect();
-    const offscreen = rect.bottom < 80 || rect.top > window.innerHeight - 60;
-    if (offscreen && !userDetached) {
-      userDetached = true;
-      if (resumeFollowBtn) resumeFollowBtn.hidden = false;
-    }
+  // Surrender follow cleanly on deliberate user scroll gestures without false detaches from
+  // smooth scrolling, layout shifts, or residual trackpad momentum.
+  function disableFollowFromUserScroll() {
+    if (!followEnabled) return;
+    if (performance.now() < followGraceUntil) return;
+    followEnabled = false;
+    syncFollowButton();
   }
-  window.addEventListener("wheel", () => {
-    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil) {
-      setTimeout(markUserDetached, 120);
+
+  window.addEventListener("wheel", (e) => {
+    if (!followEnabled) return;
+    if (Math.abs(e.deltaY) < 8) return;
+    disableFollowFromUserScroll();
+  }, { passive: true });
+
+  window.addEventListener("touchstart", (e) => {
+    if (e.touches && e.touches.length === 1) {
+      touchStartY = e.touches[0].clientY;
+      touchInPlayer = Boolean(playerEl && e.target && playerEl.contains(e.target));
+    } else {
+      touchStartY = null;
+      touchInPlayer = false;
     }
   }, { passive: true });
-  window.addEventListener("touchmove", () => {
-    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil) {
-      setTimeout(markUserDetached, 120);
+
+  window.addEventListener("touchmove", (e) => {
+    if (!followEnabled || touchStartY === null || touchInPlayer || !e.touches || !e.touches.length) return;
+    if (Math.abs(e.touches[0].clientY - touchStartY) >= 18) {
+      disableFollowFromUserScroll();
+      touchStartY = null;
     }
   }, { passive: true });
-  window.addEventListener("scroll", markUserDetached, { passive: true });
+
+  window.addEventListener("touchend", () => { touchStartY = null; touchInPlayer = false; }, { passive: true });
+  window.addEventListener("touchcancel", () => { touchStartY = null; touchInPlayer = false; }, { passive: true });
+
+  window.addEventListener("pointerdown", (e) => {
+    pointerOnScrollbar = Boolean(e.pointerType === "mouse" && e.clientX >= document.documentElement.clientWidth - 20);
+  }, { passive: true });
+  window.addEventListener("pointerup", () => { pointerOnScrollbar = false; }, { passive: true });
+  window.addEventListener("pointercancel", () => { pointerOnScrollbar = false; }, { passive: true });
+
+  window.addEventListener("keydown", (e) => {
+    if (!followEnabled) return;
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown" && e.key !== "PageUp" && e.key !== "PageDown" && e.key !== "Home" && e.key !== "End" && e.key !== " ") return;
+    const t = e.target;
+    if (t && typeof t.closest === "function" && t.closest('button, a, input, textarea, select, [role="slider"], [role="tab"], [role="menuitemradio"]')) {
+      return;
+    }
+    disableFollowFromUserScroll();
+  });
+
+  window.addEventListener("scroll", () => {
+    scheduleFloatSync();
+    if (pointerOnScrollbar && followEnabled) {
+      disableFollowFromUserScroll();
+    }
+  }, { passive: true });
+  window.addEventListener("resize", scheduleFloatSync, { passive: true });
 
   if (followBtn) {
     followBtn.addEventListener("click", () => {
       followEnabled = !followEnabled;
-      followBtn.setAttribute("aria-pressed", followEnabled ? "true" : "false");
-      followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+      syncFollowButton();
       if (followEnabled) {
-        userDetached = false;
-        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
-        const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
-        if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
-      } else if (resumeFollowBtn) {
-        resumeFollowBtn.hidden = true;
+        followGraceUntil = performance.now() + 600;
+        if (currentTab !== "season") {
+          showTab("season", true, false);
+        }
+        const curT = audio ? (audio.currentTime || 0) : 0;
+        if (audio && (!audio.paused || (curT > 0 && !audio.ended))) {
+          const targetEl = findScrollTargetForTime(curT);
+          if (targetEl) {
+            requestAnimationFrame(() => scrollIntoReadingBand(targetEl, true));
+          }
+        }
       }
     });
   }
-  if (resumeFollowBtn) {
-    resumeFollowBtn.addEventListener("click", () => {
-      userDetached = false;
-      followEnabled = true;
-      if (followBtn) {
-        followBtn.setAttribute("aria-pressed", "true");
-        followBtn.textContent = tr("followOn");
-      }
-      resumeFollowBtn.hidden = true;
-      const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
-      if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
+
+  if (dismissPlayerBtn) {
+    dismissPlayerBtn.addEventListener("click", () => {
+      floatArmed = false;
+      updatePlayerFloat();
     });
   }
 
   function syncReadAlong(t, allowScroll) {
-    const isPlayingOrMid = Boolean(audio && (!audio.paused || (t > 0.05 && (!isFinite(audio.duration) || t < audio.duration - 0.1))));
-    if (letterBodyEl) letterBodyEl.classList.toggle("is-playing", isPlayingOrMid);
+    const isActivelyPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    if (letterBodyEl) letterBodyEl.classList.toggle("is-playing", isActivelyPlaying);
 
-    // Intro cue banner during 1.45s -> 13.45s
+    // Intro cue banner during intro while actively playing
     if (introCueEl) {
-      if (isPlayingOrMid && t >= INTRO_CUE.start && t <= INTRO_CUE.end) {
+      if (isActivelyPlaying && isInIntroCue(t)) {
         introCueEl.textContent = INTRO_CUE.text[currentLang] || INTRO_CUE.text.en;
         introCueEl.hidden = false;
       } else {
@@ -510,33 +891,27 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       }
     }
 
-    // Find active sentence (keep tiny lookahead grace of 0.08s so pauses feel natural)
-    let matchedSent = null;
-    if (isPlayingOrMid) {
-      for (let i = 0; i < raSentNodes.length; i++) {
-        const s = raSentNodes[i];
-        if (t >= s.s - 0.06 && t <= s.e + 0.45) {
-          matchedSent = s;
-        }
-      }
-    }
+    // Find active sentence only while actively playing (pausing clears frozen highlights)
+    const matchedSent = isActivelyPlaying ? findMatchedSentence(t) : null;
 
     const prevSentId = activeSentId;
     activeSentId = matchedSent ? matchedSent.id : null;
     raSentNodes.forEach((s) => {
       s.el.classList.toggle("is-active", s.id === activeSentId);
+      if (isActivelyPlaying) s.el.tabIndex = 0;
+      else s.el.removeAttribute("tabindex");
     });
 
-    // Word-level highlighting in English
-    let matchedWord = null;
-    if (currentLang === "en" && isPlayingOrMid) {
+    // Word-level highlighting in English (only while actively playing)
+    let activeWordEl = null;
+    if (currentLang === "en" && isActivelyPlaying) {
       for (let i = 0; i < raWordNodes.length; i++) {
         const w = raWordNodes[i];
         const isNow = t >= w.s - 0.04 && t <= w.e + 0.06;
         const isPast = t > w.e + 0.06;
         w.el.classList.toggle("is-now", isNow);
         w.el.classList.toggle("is-past", isPast && w.sid === activeSentId);
-        if (isNow) matchedWord = w;
+        if (isNow) activeWordEl = w.el;
       }
     } else if (raWordNodes.length) {
       raWordNodes.forEach((w) => {
@@ -544,10 +919,16 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       });
     }
 
-    if (allowScroll && matchedSent && (activeSentId !== prevSentId || (matchedWord && matchedWord.el !== activeWordEl))) {
-      scrollIntoReadingBand(matchedWord ? matchedWord.el : matchedSent.el, false);
+    // Auto-scroll when Follow text is explicitly turned on
+    if (allowScroll && isActivelyPlaying && followEnabled) {
+      if (matchedSent && activeSentId !== prevSentId) {
+        scrollIntoReadingBand(matchedSent.el, false);
+        lastWordScrollAt = performance.now();
+      } else if (activeWordEl && performance.now() - lastWordScrollAt >= 450) {
+        scrollIntoReadingBand(activeWordEl, false);
+        lastWordScrollAt = performance.now();
+      }
     }
-    activeWordEl = matchedWord ? matchedWord.el : null;
   }
 
   function startRafSync() {
@@ -571,7 +952,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const rawCur = audio.currentTime || 0;
     const dur = fmt(rawDur);
     const cur = fmt(rawCur);
-    clk.textContent = cur + " / " + dur;
+    const clockStr = cur + " / " + dur;
+    clk.textContent = clockStr;
     if (bar) {
       bar.setAttribute("aria-valuemax", String(Math.round(rawDur)));
       bar.setAttribute("aria-valuenow", String(Math.round(rawCur)));
@@ -581,14 +963,27 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   if (audio && playBtn && bar) {
     audio.addEventListener("loadedmetadata", renderClock);
     audio.addEventListener("play", () => {
+      floatArmed = true;
       playIco.setAttribute("href", "#ico-pause");
       playLbl.textContent = tr("pause");
+      playBtn.classList.add("is-playing");
+      syncAudioNoteCopy();
+      updatePlayerFloat();
       startRafSync();
+      if (followEnabled) {
+        followGraceUntil = performance.now() + 600;
+        const targetEl = findScrollTargetForTime(audio.currentTime || 0);
+        if (targetEl) scrollIntoReadingBand(targetEl, false);
+      }
     });
     audio.addEventListener("pause", () => {
       playIco.setAttribute("href", "#ico-play");
       if (!audio.ended) playLbl.textContent = tr("listen");
+      playBtn.classList.remove("is-playing");
       if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      syncAudioNoteCopy();
+      updatePlayerFloat();
+      syncReadAlong(audio.currentTime || 0, false);
     });
     audio.addEventListener("timeupdate", () => {
       if (isFinite(audio.duration) && audio.duration > 0) {
@@ -599,22 +994,25 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     });
     audio.addEventListener("seeked", () => {
       renderClock();
-      syncReadAlong(audio.currentTime || 0, true);
+      syncReadAlong(audio.currentTime || 0, false);
+      if (followEnabled && !audio.paused) {
+        const targetEl = findScrollTargetForTime(audio.currentTime || 0);
+        if (targetEl) scrollIntoReadingBand(targetEl, true);
+      }
     });
     audio.addEventListener("ended", () => {
       playIco.setAttribute("href", "#ico-play");
       playLbl.textContent = tr("replay");
+      playBtn.classList.remove("is-playing");
       fill.style.width = "100%";
-      userDetached = false;
-      if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+      syncAudioNoteCopy();
+      updatePlayerFloat();
       syncReadAlong(audio.duration || DEFAULT_DURATION_SEC, false);
     });
     playBtn.addEventListener("click", () => {
       if (audio.paused) {
         audio.playbackRate = getPlaybackSpeed();
         if (audio.ended) audio.currentTime = 0;
-        userDetached = false;
-        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
         audio.play().catch(() => {});
       } else {
         audio.pause();
@@ -647,9 +1045,14 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       else if (e.key === "End") next = dur;
       if (next !== null) {
         e.preventDefault();
+        if (followEnabled) followGraceUntil = performance.now() + 600;
         audio.currentTime = next;
         renderClock();
-        syncReadAlong(next, true);
+        syncReadAlong(next, false);
+        if (followEnabled && !audio.paused) {
+          const targetEl = findScrollTargetForTime(next);
+          if (targetEl) scrollIntoReadingBand(targetEl, true);
+        }
       }
     });
   }
@@ -684,12 +1087,32 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
   });
   const szBtn = document.getElementById("size-toggle");
-  szBtn.addEventListener("click", () => {
+  const headerSizeBtn = document.getElementById("header-size-btn");
+  function syncTextSizeUi() {
+    const big = document.documentElement.getAttribute("data-size") === "large";
+    if (szBtn) {
+      szBtn.setAttribute("aria-pressed", big ? "true" : "false");
+      szBtn.textContent = big ? tr("normalText") : tr("largerText");
+    }
+    if (headerSizeBtn) {
+      headerSizeBtn.setAttribute("aria-pressed", big ? "true" : "false");
+      const glyph = document.getElementById("header-size-glyph");
+      const sr = document.getElementById("header-size-sr");
+      if (glyph) glyph.textContent = big ? "A−" : "A+";
+      if (sr) sr.textContent = big ? (tr("normalText") || "Normal text") : (tr("largerText") || "Larger text");
+    }
+  }
+  function toggleTextSize() {
     const big = document.documentElement.getAttribute("data-size") !== "large";
     document.documentElement.setAttribute("data-size", big ? "large" : "normal");
-    szBtn.setAttribute("aria-pressed", big ? "true" : "false");
-    szBtn.textContent = big ? tr("normalText") : tr("largerText");
-  });
+    try { localStorage.setItem(STORAGE_PREFIX + "_size", big ? "large" : "normal"); } catch (_) {}
+    syncTextSizeUi();
+    scheduleFloatSync();
+    announce(big ? (tr("largerText") || "Larger text") : (tr("normalText") || "Normal text"));
+  }
+  if (szBtn) szBtn.addEventListener("click", toggleTextSize);
+  if (headerSizeBtn) headerSizeBtn.addEventListener("click", toggleTextSize);
+  syncTextSizeUi();
 
   // -------------------------------------------------------------------------
   // LIVE PUBLISHED UPDATES FEED
@@ -976,6 +1399,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     c.href = s.contactHref;
     document.getElementById("p-detail").innerHTML = s.detailHtml;
     document.getElementById("p-season").textContent = s.season;
+    const spotDirCta = document.getElementById("spot-dir-cta");
+    if (spotDirCta) spotDirCta.hidden = !(authState.authenticated && id === "home");
     renderLiveForSpot(id);
     updateSpotHighlight(id);
     document.querySelectorAll("[data-pick]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pick === id ? "true" : "false"));
@@ -1111,6 +1536,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("dir-all-chip").textContent = "All (" + directoryHomes.length + ")";
       subCount.textContent = directoryHomes.length + " opted-in neighbors · " + mappedCount + " pinned on the map";
       subCount.hidden = false;
+      syncDirectoryBadge(directoryHomes.length);
       renderDirectoryPins();
       renderDirectoryList();
     } catch (err) {
@@ -1124,6 +1550,8 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     document.getElementById("mode-public").setAttribute("aria-pressed", isDir ? "false" : "true");
     document.getElementById("mode-directory").setAttribute("aria-pressed", isDir ? "true" : "false");
     document.getElementById("dir-banner").hidden = true;
+    const mapHintEl = document.getElementById("map-spots-hint");
+    if (mapHintEl) mapHintEl.hidden = isDir;
     document.getElementById("public-pills").hidden = isDir;
     document.getElementById("public-detail").hidden = isDir;
     document.getElementById("dir-panel").hidden = !isDir;
@@ -1236,6 +1664,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           if (!styleLoaded) applyLocalFallbackStyle();
         }, 6000);
 
+        const mapLoadingOverlay = document.getElementById("map-loading-overlay");
+        const hideMapLoadingOverlay = () => {
+          if (mapLoadingOverlay) mapLoadingOverlay.hidden = true;
+        };
+        setTimeout(hideMapLoadingOverlay, 3500);
         mapInstance.on("style.load", () => {
           styleLoaded = true;
           clearTimeout(styleTimeout);
@@ -1245,9 +1678,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         mapInstance.on("load", () => {
           styleLoaded = true;
           clearTimeout(styleTimeout);
+          hideMapLoadingOverlay();
           ensureGeoOverlays();
           collapseMapAttribution();
         });
+        mapInstance.on("idle", hideMapLoadingOverlay);
         mapInstance.on("error", (ev) => {
           if (!styleLoaded || (ev && ev.error && /style|sprite|glyph|tile/i.test(String(ev.error.message || "")))) {
             if (!styleLoaded) applyLocalFallbackStyle();
@@ -1404,6 +1839,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const bgLandmarks = [
     document.getElementById("site-header"),
     document.querySelector(".pulse-bar"),
+    document.getElementById("attrib-bar"),
     document.getElementById("main-content"),
     document.getElementById("site-footer")
   ].filter(Boolean);
@@ -1512,7 +1948,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       viewLogin.hidden = false;
     }
     authModal.hidden = false;
-    bgLandmarks.forEach((el) => { el.inert = true; });
+    syncModalInert();
     const firstInput = authModal.querySelector("input:not([disabled]):not([hidden])");
     const targetFocus = (firstInput && firstInput.offsetParent !== null) ? firstInput : getModalFocusables()[0];
     if (targetFocus) setTimeout(() => targetFocus.focus(), 20);
@@ -1520,7 +1956,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
 
   function closeAuthModal() {
     authModal.hidden = true;
-    bgLandmarks.forEach((el) => { el.inert = false; });
+    syncModalInert();
     if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
       lastFocusedBeforeModal.focus();
       lastFocusedBeforeModal = null;
@@ -1553,10 +1989,54 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   document.getElementById("edit-my-home-btn").addEventListener("click", () => openAuthModal("profile"));
   document.getElementById("auth-modal-close").addEventListener("click", closeAuthModal);
   authModal.addEventListener("click", (e) => { if (e.target === authModal) closeAuthModal(); });
+  // Keep focused modal inputs above iPad/iPhone software keyboards
+  authModal.addEventListener("focusin", (e) => {
+    const field = e.target && e.target.closest("input, textarea, select");
+    if (!field) return;
+    setTimeout(() => {
+      try { field.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+    }, 220);
+  });
+  function formatUsPhoneInput(el) {
+    if (!el) return;
+    const raw = (el.value || "").trim();
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length === 10) {
+      el.value = digits.slice(0, 3) + "-" + digits.slice(3, 6) + "-" + digits.slice(6);
+    } else if (digits.length === 11 && digits[0] === "1") {
+      el.value = digits.slice(1, 4) + "-" + digits.slice(4, 7) + "-" + digits.slice(7);
+    }
+  }
+  ["prof-phone", "req-phone"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("blur", () => formatUsPhoneInput(el));
+  });
   document.getElementById("show-req-access-btn").addEventListener("click", () => openAuthModal("request"));
   document.getElementById("back-to-login-btn").addEventListener("click", () => openAuthModal("login"));
 
+  let resendCooldownTimer = null;
+  function startResendCooldown() {
+    const btn = document.getElementById("login-resend-btn");
+    if (!btn) return;
+    if (resendCooldownTimer) clearInterval(resendCooldownTimer);
+    let left = 30;
+    btn.disabled = true;
+    btn.textContent = (tr("resendCode") || "Resend code") + " (" + left + "s)";
+    resendCooldownTimer = setInterval(() => {
+      left--;
+      if (left <= 0) {
+        clearInterval(resendCooldownTimer);
+        resendCooldownTimer = null;
+        btn.disabled = false;
+        btn.textContent = tr("resendCode") || "Resend code";
+      } else {
+        btn.textContent = (tr("resendCode") || "Resend code") + " (" + left + "s)";
+      }
+    }, 1000);
+  }
+
   document.getElementById("login-change-email-btn").addEventListener("click", () => {
+    if (resendCooldownTimer) { clearInterval(resendCooldownTimer); resendCooldownTimer = null; }
     document.getElementById("login-request-form").hidden = false;
     document.getElementById("login-verify-form").hidden = true;
     document.getElementById("login-req-footer").hidden = false;
@@ -1581,23 +2061,54 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("login-req-footer").hidden = true;
       document.getElementById("login-verify-form").hidden = false;
       document.getElementById("login-sent-to").textContent =
-        "Enter the 6-digit code emailed to " + email + " (or tap the link in that email).";
+        "Check your email (usually arrives in 15-20 seconds). Tap the sign-in button in that email or enter the 6-digit code sent to " + email + " — no password needed.";
       document.getElementById("login-code").value = "";
       statusEl.hidden = true;
+      startResendCooldown();
       document.getElementById("login-code").focus();
     } catch (err) {
       showStatus(statusEl, err.message, "err");
     } finally {
       sendBtn.disabled = false;
-      sendBtn.textContent = "Continue";
+      sendBtn.textContent = tr("modalContinue") || "Continue";
     }
   });
 
-  document.getElementById("login-verify-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  const resendBtn = document.getElementById("login-resend-btn");
+  if (resendBtn) {
+    resendBtn.addEventListener("click", async () => {
+      const email = document.getElementById("login-email").value.trim();
+      const statusEl = document.getElementById("login-status");
+      if (!email) return;
+      resendBtn.disabled = true;
+      resendBtn.textContent = "Sending...";
+      try {
+        await api("/api/auth/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email })
+        });
+        showStatus(statusEl, "New code sent to " + email + ". Check your inbox (and spam folder).", "ok");
+        startResendCooldown();
+        document.getElementById("login-code").focus();
+      } catch (err) {
+        resendBtn.disabled = false;
+        resendBtn.textContent = tr("resendCode") || "Resend code";
+        showStatus(statusEl, err.message, "err");
+      }
+    });
+  }
+
+  let verifyInFlight = false;
+  async function submitVerifyCode() {
+    if (verifyInFlight) return;
     const email = document.getElementById("login-email").value.trim();
-    const code = document.getElementById("login-code").value.trim();
+    const code = document.getElementById("login-code").value.replace(/\D/g, "").trim();
     const statusEl = document.getElementById("login-status");
+    const submitBtn = document.getElementById("login-verify-submit-btn");
+    if (code.length < 6) return;
+    verifyInFlight = true;
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Signing in..."; }
     try {
       await api("/api/auth/verify-code", {
         method: "POST",
@@ -1608,8 +2119,23 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       closeAuthModal();
     } catch (err) {
       showStatus(statusEl, err.message, "err");
+    } finally {
+      verifyInFlight = false;
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = tr("signIn") || "Sign in"; }
     }
+  }
+  document.getElementById("login-verify-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitVerifyCode();
   });
+  const loginCodeInput = document.getElementById("login-code");
+  if (loginCodeInput) {
+    loginCodeInput.addEventListener("input", () => {
+      const digits = loginCodeInput.value.replace(/\D/g, "").slice(0, 6);
+      if (loginCodeInput.value !== digits) loginCodeInput.value = digits;
+      if (digits.length === 6) submitVerifyCode();
+    });
+  }
 
   document.getElementById("auth-view-request").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1724,20 +2250,26 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   const installModalClose = document.getElementById("install-modal-close");
   const installTabIos = document.getElementById("install-tab-ios");
   const installTabAndroid = document.getElementById("install-tab-android");
+  const installTabDesktop = document.getElementById("install-tab-desktop");
   const installViewIos = document.getElementById("install-view-ios");
   const installViewAndroid = document.getElementById("install-view-android");
+  const installViewDesktop = document.getElementById("install-view-desktop");
   const installContextEl = document.getElementById("install-modal-context");
   const installIosWarn = document.getElementById("install-ios-safari-warn");
   const installNativeBox = document.getElementById("install-android-native-box");
+  const installDesktopNativeBox = document.getElementById("install-desktop-native-box");
   const installModalStatus = document.getElementById("install-modal-status");
   let deferredInstallPrompt = null;
   let lastFocusedBeforeInstall = null;
 
+  function isIpadBrowser() {
+    const ua = navigator.userAgent || "";
+    return /iPad/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
   function isAppleMobileBrowser() {
     const ua = navigator.userAgent || "";
-    const isIosUa = /iPad|iPhone|iPod/i.test(ua);
-    const isIpadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-    return isIosUa || isIpadOs;
+    return /iPhone|iPod/i.test(ua) || isIpadBrowser();
   }
 
   function isIosNonSafari() {
@@ -1758,13 +2290,16 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   }
 
   function setInstallPlatform(os) {
-    const showAndroid = os === "android";
-    if (installTabIos) installTabIos.setAttribute("aria-pressed", showAndroid ? "false" : "true");
-    if (installTabAndroid) installTabAndroid.setAttribute("aria-pressed", showAndroid ? "true" : "false");
-    if (installViewIos) installViewIos.hidden = showAndroid;
-    if (installViewAndroid) installViewAndroid.hidden = !showAndroid;
-    if (installIosWarn) installIosWarn.hidden = showAndroid || !isIosNonSafari();
-    if (installNativeBox) installNativeBox.hidden = !showAndroid || !deferredInstallPrompt;
+    const mode = os === "android" ? "android" : os === "desktop" ? "desktop" : "ios";
+    if (installTabIos) installTabIos.setAttribute("aria-pressed", mode === "ios" ? "true" : "false");
+    if (installTabAndroid) installTabAndroid.setAttribute("aria-pressed", mode === "android" ? "true" : "false");
+    if (installTabDesktop) installTabDesktop.setAttribute("aria-pressed", mode === "desktop" ? "true" : "false");
+    if (installViewIos) installViewIos.hidden = mode !== "ios";
+    if (installViewAndroid) installViewAndroid.hidden = mode !== "android";
+    if (installViewDesktop) installViewDesktop.hidden = mode !== "desktop";
+    if (installIosWarn) installIosWarn.hidden = mode !== "ios" || !isIosNonSafari();
+    if (installNativeBox) installNativeBox.hidden = mode !== "android" || !deferredInstallPrompt;
+    if (installDesktopNativeBox) installDesktopNativeBox.hidden = mode !== "desktop" || !deferredInstallPrompt;
   }
 
   function syncInstallUi() {
@@ -1776,16 +2311,19 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     if (actions) actions.hidden = installed;
     if (btn && !installed) {
       if (deferredInstallPrompt) {
-        btn.textContent = "Install app (1 tap)";
+        btn.textContent = "Install app (1 click)";
+      } else if (isIpadBrowser()) {
+        btn.textContent = "Add to iPad";
       } else if (isAppleMobileBrowser()) {
-        btn.textContent = "Add to iPhone / iPad";
+        btn.textContent = "Add to iPhone";
       } else if (isAndroidBrowser()) {
         btn.textContent = "Add to Android";
       } else {
-        btn.textContent = tr("installAppBtn") || "Install on phone";
+        btn.textContent = tr("installAppBtn") || "Add to Home Screen";
       }
     }
     if (installNativeBox) installNativeBox.hidden = !deferredInstallPrompt || (installViewAndroid && installViewAndroid.hidden);
+    if (installDesktopNativeBox) installDesktopNativeBox.hidden = !deferredInstallPrompt || (installViewDesktop && installViewDesktop.hidden);
   }
 
   async function triggerNativeInstall() {
@@ -1823,10 +2361,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         installContextEl.hidden = true;
       }
     }
-    const preferredOs = o.os || (isAndroidBrowser() || deferredInstallPrompt ? "android" : "ios");
+    const preferredOs = o.os || (isAppleMobileBrowser() ? "ios" : isAndroidBrowser() ? "android" : "desktop");
     setInstallPlatform(preferredOs);
     installModal.hidden = false;
-    bgLandmarks.forEach((el) => { el.inert = true; });
+    syncModalInert();
     const firstBtn = installModal.querySelector("button:not([hidden]):not([disabled])");
     if (firstBtn) setTimeout(() => firstBtn.focus(), 20);
   }
@@ -1834,7 +2372,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   function closeInstallModal() {
     if (!installModal || installModal.hidden) return;
     installModal.hidden = true;
-    if (authModal.hidden) bgLandmarks.forEach((el) => { el.inert = false; });
+    syncModalInert();
     if (lastFocusedBeforeInstall && typeof lastFocusedBeforeInstall.focus === "function") {
       lastFocusedBeforeInstall.focus();
     }
@@ -1865,6 +2403,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
   if (installNativeTrigger) {
     installNativeTrigger.addEventListener("click", () => { triggerNativeInstall(); });
   }
+  const installDesktopTrigger = document.getElementById("install-desktop-trigger-btn");
+  if (installDesktopTrigger) {
+    installDesktopTrigger.addEventListener("click", () => { triggerNativeInstall(); });
+  }
   const installCopyBtn = document.getElementById("install-copy-url-btn");
   if (installCopyBtn) {
     installCopyBtn.addEventListener("click", () => {
@@ -1877,6 +2419,128 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       }
     });
   }
+
+  // -------------------------------------------------------------------------
+  // PODCAST SUBSCRIBE MODAL (Mac desktop & cross-platform RSS handoff)
+  // -------------------------------------------------------------------------
+  const podcastModal = document.getElementById("podcast-modal");
+  const podcastModalClose = document.getElementById("podcast-modal-close");
+  const podcastModalTitle = document.getElementById("podcast-modal-title");
+  const podcastModalStatus = document.getElementById("podcast-modal-status");
+  const podcastUrlInput = document.getElementById("podcast-url-input");
+  const podcastModalCopy = document.getElementById("podcast-modal-copy");
+  const podcastModalLaunch = document.getElementById("podcast-modal-launch");
+  const podcastStepsMac = document.getElementById("podcast-steps-mac");
+  const podcastStepsOther = document.getElementById("podcast-steps-other");
+  let lastFocusedBeforePodcast = null;
+
+  function isMacDesktopBrowser() {
+    if (isAppleMobileBrowser()) return false;
+    const ua = navigator.userAgent || "";
+    const plat = navigator.platform || "";
+    return /Mac/i.test(plat) || /Macintosh/i.test(ua);
+  }
+
+  function syncModalInert() {
+    const lb = document.getElementById("photo-lightbox");
+    const anyOpen =
+      (authModal && !authModal.hidden) ||
+      (installModal && !installModal.hidden) ||
+      (podcastModal && !podcastModal.hidden) ||
+      (lb && !lb.hidden);
+    bgLandmarks.forEach((el) => { el.inert = anyOpen; });
+  }
+
+  function openPodcastModal() {
+    if (!podcastModal) return;
+    if (podcastModal.hidden) lastFocusedBeforePodcast = document.activeElement;
+    const mac = isMacDesktopBrowser();
+    if (podcastUrlInput) podcastUrlInput.value = rssUrl;
+    if (podcastModalTitle) {
+      podcastModalTitle.textContent = mac ? tr("podcastModalTitle") : tr("podcastModalTitleOther");
+    }
+    if (podcastStepsMac) podcastStepsMac.hidden = !mac;
+    if (podcastStepsOther) podcastStepsOther.hidden = mac;
+    if (podcastModalLaunch) {
+      podcastModalLaunch.setAttribute("href", "podcast://" + location.host + "/podcast.xml");
+    }
+    podcastModal.hidden = false;
+    syncModalInert();
+    copyTextToClipboard(rssUrl).then((ok) => {
+      if (podcastModalStatus) {
+        podcastModalStatus.textContent = ok ? tr("podcastCopiedStatus") : tr("podcastManualCopyStatus");
+        podcastModalStatus.className = "status-msg podcast-modal-status " + (ok ? "is-ok" : "");
+        podcastModalStatus.hidden = false;
+      }
+      if (ok) announce(tr("podcastCopiedStatus"));
+    });
+    const firstFocus = (mac && podcastModalLaunch) ? podcastModalLaunch : (podcastModalCopy || podcastModalClose);
+    if (firstFocus) setTimeout(() => firstFocus.focus(), 20);
+  }
+
+  function closePodcastModal() {
+    if (!podcastModal || podcastModal.hidden) return;
+    podcastModal.hidden = true;
+    syncModalInert();
+    if (lastFocusedBeforePodcast && typeof lastFocusedBeforePodcast.focus === "function") {
+      lastFocusedBeforePodcast.focus();
+      lastFocusedBeforePodcast = null;
+    }
+  }
+
+  if (podcastModalClose) podcastModalClose.addEventListener("click", closePodcastModal);
+  if (podcastModal) {
+    podcastModal.addEventListener("click", (e) => {
+      if (e.target === podcastModal) closePodcastModal();
+    });
+    podcastModal.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closePodcastModal(); return; }
+      if (e.key === "Tab") {
+        const focusables = Array.from(podcastModal.querySelectorAll('button:not([hidden]):not([disabled]), a[href], input:not([disabled])'))
+          .filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+  }
+  if (podcastUrlInput) {
+    podcastUrlInput.addEventListener("click", () => { podcastUrlInput.select(); });
+    podcastUrlInput.addEventListener("focus", () => { podcastUrlInput.select(); });
+  }
+  if (podcastModalCopy) {
+    podcastModalCopy.addEventListener("click", () => {
+      copyTextToClipboard(rssUrl).then((ok) => {
+        if (!ok && podcastUrlInput) { podcastUrlInput.focus(); podcastUrlInput.select(); return; }
+        if (podcastModalStatus) {
+          podcastModalStatus.textContent = tr("podcastCopiedStatus");
+          podcastModalStatus.className = "status-msg is-ok podcast-modal-status";
+          podcastModalStatus.hidden = false;
+        }
+        podcastModalCopy.textContent = tr("rssCopied");
+        announce(tr("podcastCopiedStatus"));
+        setTimeout(() => { podcastModalCopy.textContent = tr("copyLink"); }, 2200);
+      });
+    });
+  }
+  if (podcastModalLaunch) {
+    podcastModalLaunch.addEventListener("click", () => {
+      copyTextToClipboard(rssUrl);
+    });
+  }
+  document.querySelectorAll("[data-apple-podcast-rss]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      if (isAppleMobileBrowser()) {
+        // iOS/iPadOS natively handles podcast:// direct RSS subscriptions; copy as a backup too.
+        copyTextToClipboard(rssUrl);
+        return;
+      }
+      e.preventDefault();
+      openPodcastModal();
+    });
+  });
   document.addEventListener("click", (e) => {
     const trigger = e.target.closest("[data-open-install]");
     if (!trigger) return;
@@ -1923,17 +2587,30 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     const pushText = document.getElementById("push-status-text");
     const siteShort = CFG.shortName || "this site";
 
+    const prefEmail = document.getElementById("pref-email");
+    const prefEmailLabel = document.getElementById("pref-email-label");
+    const savePrefsBtn = document.getElementById("save-prefs-btn");
+    const channelList = document.querySelector("#panel-alerts .channel-list");
+
     if (!authState.authenticated || !authState.prefs) {
       outBanner.hidden = false;
       inBadge.hidden = true;
       pushBtn.disabled = false;
       testBtn.hidden = true;
       disableBtn.hidden = true;
+      if (prefEmail) { prefEmail.checked = false; prefEmail.disabled = true; }
+      if (prefEmailLabel) prefEmailLabel.textContent = tr("emailDefaultOnSignedOut") || "Email updates (on once signed in)";
+      if (savePrefsBtn) savePrefsBtn.textContent = tr("alertsSignInToSave") || "Sign in to save preferences";
+      if (channelList) channelList.classList.add("is-preview");
       return;
     }
 
     outBanner.hidden = true;
     inBadge.hidden = false;
+    if (channelList) channelList.classList.remove("is-preview");
+    if (prefEmail) prefEmail.disabled = false;
+    if (prefEmailLabel) prefEmailLabel.textContent = tr("emailActiveLabel") || "Email active";
+    if (savePrefsBtn) savePrefsBtn.textContent = tr("savePrefsBtn") || "Save alert preferences";
     inText.textContent = "Signed in as " + authState.resident.email;
     const p = authState.prefs;
     selectPresetUi(p.preset);
@@ -2139,7 +2816,10 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     try {
       const data = await api("/api/admin/audit-logs" + qs);
       renderAuditLogs(data.logs || []);
-    } catch (_) {}
+    } catch (err) {
+      const body = document.getElementById("adm-audit-body");
+      if (body) body.innerHTML = '<tr><td colspan="5" style="color:var(--err-ink);">Could not load audit log: ' + escapeHtml((err && err.message) || "request failed") + "</td></tr>";
+    }
   }
 
   function closeGovernanceAction() {
@@ -2295,7 +2975,11 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           );
         })
         .join("");
-    } catch (_) {}
+    } catch (err) {
+      if (requestSeq !== rosterRequestSeq) return;
+      const body = document.getElementById("adm-roster-body");
+      if (body) body.innerHTML = '<tr><td colspan="5" style="color:var(--err-ink);">Could not load resident roster: ' + escapeHtml((err && err.message) || "request failed") + "</td></tr>";
+    }
   }
 
   async function updateRecipientPreview() {
@@ -2330,11 +3014,13 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
         activeAdmins < 2
           ? " Warning: only 1 active admin exists. Promote a second board member before handing off."
           : "";
-      banner.textContent =
-        "Signed in as " + roleTitle + " · " + activeAdmins + " active admin(s), " +
-        activeBoard + " board member(s), " + archivedRes + " archived resident(s)." + warnSuffix;
-      banner.className = "status-msg adm-stewardship-bar" + (activeAdmins < 2 ? " is-warn" : "");
-      banner.hidden = false;
+      if (banner) {
+        banner.textContent =
+          "Signed in as " + roleTitle + " · " + activeAdmins + " active admin(s), " +
+          activeBoard + " board member(s), " + archivedRes + " archived resident(s)." + warnSuffix;
+        banner.className = "status-msg adm-stewardship-bar" + (activeAdmins < 2 ? " is-warn" : "");
+        banner.hidden = false;
+      }
 
       const reqList = document.getElementById("adm-requests-list");
       if (!data.pendingRequests || data.pendingRequests.length === 0) {
@@ -2378,9 +3064,9 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
           .join("");
       }
       renderAuditLogs(data.recentAuditLogs || []);
-      loadAdminRoster();
-      updateRecipientPreview();
     } catch (_) {}
+    loadAdminRoster();
+    updateRecipientPreview();
   }
 
   document.getElementById("adm-roster-body").addEventListener("click", (e) => {
@@ -2614,6 +3300,70 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     }
   });
 
+  function syncDirectoryBadge(count) {
+    const badge = document.getElementById("mode-dir-badge");
+    const spotDirCta = document.getElementById("spot-dir-cta");
+    if (spotDirCta) spotDirCta.hidden = !(authState.authenticated && currentSpot === "home");
+    if (!badge) return;
+    if (!authState.authenticated) {
+      badge.hidden = true;
+      badge.textContent = "";
+      return;
+    }
+    badge.textContent = typeof count === "number" && count > 0 ? String(count) : "Open";
+    badge.hidden = false;
+  }
+
+  // Accessible photo lightbox (tap any neighborhood/spot photo to inspect closely)
+  const photoLightbox = document.getElementById("photo-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxCap = document.getElementById("lightbox-caption");
+  const lightboxClose = document.getElementById("lightbox-close");
+  let lastFocusedBeforeLightbox = null;
+
+  function openPhotoLightbox(trigger) {
+    if (!photoLightbox || !lightboxImg) return;
+    const img = trigger.querySelector("img");
+    if (!img || !img.src) return;
+    lastFocusedBeforeLightbox = document.activeElement;
+    lightboxImg.src = img.currentSrc || img.src;
+    lightboxImg.alt = img.alt || "";
+    const fig = trigger.closest("figure");
+    const capText = fig ? (fig.querySelector("figcaption")?.textContent || "").replace(/\s+/g, " ").trim() : img.alt;
+    if (lightboxCap) lightboxCap.textContent = capText || img.alt || "";
+    photoLightbox.hidden = false;
+    syncModalInert();
+    if (lightboxClose) setTimeout(() => lightboxClose.focus(), 20);
+  }
+
+  function closePhotoLightbox() {
+    if (!photoLightbox || photoLightbox.hidden) return;
+    photoLightbox.hidden = true;
+    syncModalInert();
+    if (lastFocusedBeforeLightbox && typeof lastFocusedBeforeLightbox.focus === "function") {
+      lastFocusedBeforeLightbox.focus();
+      lastFocusedBeforeLightbox = null;
+    }
+  }
+
+  if (lightboxClose) lightboxClose.addEventListener("click", closePhotoLightbox);
+  if (photoLightbox) {
+    photoLightbox.addEventListener("click", (e) => {
+      if (e.target === photoLightbox) closePhotoLightbox();
+    });
+    photoLightbox.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closePhotoLightbox(); }
+      else if (e.key === "Tab" && lightboxClose) { e.preventDefault(); lightboxClose.focus(); }
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const zoomBtn = e.target.closest("[data-zoom-photo]");
+    if (zoomBtn) {
+      e.preventDefault();
+      openPhotoLightbox(zoomBtn);
+    }
+  });
+
   // -------------------------------------------------------------------------
   // SESSION BOOTSTRAP & HASH ROUTING
   // -------------------------------------------------------------------------
@@ -2640,7 +3390,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       document.getElementById("pub-author").value = authState.resident.fullName;
       if (!isAdmin && !document.getElementById("panel-admin").hidden) showTab("season", true);
     } else {
-      authLabel.textContent = "Sign in";
+      authLabel.textContent = tr("signIn") || "Sign in";
       authBtn.classList.remove("btn-auth-signed");
       authBtn.removeAttribute("title");
       authDot.setAttribute("hidden", "");
@@ -2651,6 +3401,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
       if (!document.getElementById("panel-admin").hidden) showTab("season", true);
     }
     syncAlertsUi();
+    syncDirectoryBadge(directoryHomes.length);
     if (mapMode === "directory") loadDirectory();
   }
 
@@ -2721,13 +3472,17 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     document.getElementById("pulse-dot").className = "pulse-dot " + (t.watch.level || "calm");
     // Calm "No ..." notes are useful on a wide screen but just noise on a phone.
     const wxEl = document.getElementById("pulse-wx");
+    const wxItem = wxEl ? wxEl.closest(".pulse-item") : null;
     wxEl.textContent = t.tempF + "°F, " + String(t.sky || "").toLowerCase();
+    let hasVisibleMobileWatch = false;
     String(t.watch.short || "").split(" · ").filter(Boolean).forEach((part) => {
       const sp = document.createElement("span");
       if (/^No\b/.test(part)) sp.className = "hide-sm";
+      else hasVisibleMobileWatch = true;
       sp.textContent = " · " + part;
       wxEl.appendChild(sp);
     });
+    if (wxItem) wxItem.classList.toggle("has-watch", hasVisibleMobileWatch);
     setSplitMono(document.getElementById("pulse-wind"), trailPrefix, windParts[0], windParts[1]);
     document.getElementById("pulse-lights").textContent = "Bike lights: " + t.bikeLights;
     setSplitMono(document.getElementById("pulse-soil"), "Soil: ", soilParts[0], soilParts[1]);
@@ -2788,18 +3543,16 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
     if (playLbl && audio) {
       playLbl.textContent = audio.paused ? (audio.ended ? tr("replay") : tr("listen")) : tr("pause");
     }
-    if (followBtn) followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
-    const audioNoteEl = document.getElementById("audio-meta-note");
-    if (audioNoteEl) audioNoteEl.textContent = valid === "en" ? tr("audioNoteEn") : tr("audioNoteTranslated");
+    syncFollowButton();
+    syncAudioNoteCopy();
+    syncAlertsUi();
     if (expandBtn) expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");
-    if (szBtn) {
-      const big = document.documentElement.getAttribute("data-size") === "large";
-      szBtn.textContent = big ? tr("normalText") : tr("largerText");
-    }
+    syncTextSizeUi();
     syncThemeCycleLabel();
 
     // Rebuild synced read-along letter in selected language
     buildSyncedLetter(valid);
+    normalizeExternalLinksForTouch(document);
 
     // Update Q&A cards losslessly (falling back to English if custom FAQ item has no translation)
     const qaCards = document.querySelectorAll("#qa-list .qa-item");
@@ -2936,7 +3689,7 @@ import { LANG_META, UI_STRINGS, LETTER_TRANSLATIONS, QA_TRANSLATIONS, SPOTS_TRAN
 
       document.modelContext.registerTool({
         name: "get_upcoming_dates_and_contacts",
-        description: "Get upcoming public neighborhood fridge dates and verified who-to-call phone numbers.",
+        description: "Get upcoming public neighborhood dates and verified who-to-call phone numbers.",
         inputSchema: { type: "object", properties: {} },
         execute: async () => {
           const dates = Array.from(document.querySelectorAll(".date-table tbody tr")).map((tr) => ({

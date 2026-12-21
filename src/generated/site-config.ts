@@ -1017,7 +1017,7 @@ export const SITE_CONFIG: SiteConfig = {
       "balanced": {
         "title": "Seasonal & alerts",
         "tag": "Recommended",
-        "desc": "All urgent alerts plus the short seasonal Oakridge summary and printable fridge sheet.",
+        "desc": "All urgent alerts plus the short seasonal Oakridge summary and printable 1-page reference sheet.",
         "cadence": "~Once a quarter + urgent"
       },
       "everything": {
@@ -2096,7 +2096,8 @@ export const SITE_CONFIG: SiteConfig = {
           "description": "Check or bank bill pay with your lot number skips the online card fee ($620 for 2027; verify your invoice in CivicHOA).",
           "start": "20270101T090000",
           "end": "20270101T100000"
-        }
+        },
+        "copyAddress": "Oakridge Commons Homeowners Association, Inc., P.O. Box 142, Cedarville, OH 45314"
       },
       {
         "id": "payplan",
@@ -2117,21 +2118,21 @@ export const SITE_CONFIG: SiteConfig = {
         "whenHtml": "Spring<br>Date TBA",
         "title": "Quarterly Board meeting (Zoom)",
         "desc": "Open to all neighbors. The 2027 date and Zoom link post in CivicHOA; join with your full name or street address.",
-        "tagLabel": "Check CivicHOA"
+        "tagLabel": "Posts on CivicHOA"
       },
       {
         "id": "workday",
         "whenHtml": "Spring / Fall<br>Date TBA",
         "title": "Native Meadow workday",
         "desc": "Volunteer morning meeting at Oakridge Way & Timberline Ln with gloves and trimmers. Watch CivicHOA for the next date.",
-        "tagLabel": "Check CivicHOA"
+        "tagLabel": "Posts on CivicHOA"
       },
       {
         "id": "pavilion",
         "whenHtml": "Summer<br>Date TBA",
         "title": "Oakridge Pavilion gathering",
         "desc": "Annual neighborhood evening beside Cedar Creek Trail. RSVP details post in CivicHOA each spring.",
-        "tagLabel": "Check CivicHOA"
+        "tagLabel": "Posts on CivicHOA"
       }
     ],
     "printTakeaways": [
@@ -2478,7 +2479,7 @@ export const SITE_CONFIG: SiteConfig = {
         "preset1Cadence": "~4 a 6 veces al año",
         "preset2Title": "Temporada y alertas",
         "preset2Tag": "Recomendado",
-        "preset2Desc": "Todas las alertas urgentes más el resumen breve de temporada y la hoja imprimible para el refrigerador.",
+        "preset2Desc": "Todas las alertas urgentes más el resumen breve de temporada y la hoja de referencia imprimible de 1 página.",
         "preset2Cadence": "~Cada trimestre + urgentes",
         "preset3Title": "Todo",
         "preset3Tag": "Detalle completo",
@@ -2704,7 +2705,7 @@ export const SITE_CONFIG: SiteConfig = {
         "preset1Cadence": "每年约 4–6 次",
         "preset2Title": "季度简报 + 紧急通知",
         "preset2Tag": "推荐",
-        "preset2Desc": "包含所有紧急通知，以及每季简短社区总结和可打印冰箱贴。",
+        "preset2Desc": "包含所有紧急通知，以及每季简短社区总结和可打印单页参考表。",
         "preset2Cadence": "每季度约 1 次 + 紧急",
         "preset3Title": "全部通知",
         "preset3Tag": "完整详情",
@@ -2930,7 +2931,7 @@ export const SITE_CONFIG: SiteConfig = {
         "preset1Cadence": "साल में ~4 से 6 बार",
         "preset2Title": "मौसमी अपडेट और अलर्ट",
         "preset2Tag": "सुझाया गया",
-        "preset2Desc": "सभी ज़रूरी अलर्ट, साथ ही छोटा मौसमी सारांश और प्रिंट करने योग्य फ्रिज शीट।",
+        "preset2Desc": "सभी ज़रूरी अलर्ट, साथ ही छोटा मौसमी सारांश और प्रिंट करने योग्य 1-पेज संदर्भ शीट।",
         "preset2Cadence": "तिमाही + ज़रूरी",
         "preset3Title": "सभी अपडेट",
         "preset3Tag": "पूर्ण विवरण",
