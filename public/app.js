@@ -3464,13 +3464,17 @@ const [
     document.getElementById("pulse-dot").className = "pulse-dot " + (t.watch.level || "calm");
     // Calm "No ..." notes are useful on a wide screen but just noise on a phone.
     const wxEl = document.getElementById("pulse-wx");
+    const wxItem = wxEl ? wxEl.closest(".pulse-item") : null;
     wxEl.textContent = t.tempF + "°F, " + String(t.sky || "").toLowerCase();
+    let hasVisibleMobileWatch = false;
     String(t.watch.short || "").split(" · ").filter(Boolean).forEach((part) => {
       const sp = document.createElement("span");
       if (/^No\b/.test(part)) sp.className = "hide-sm";
+      else hasVisibleMobileWatch = true;
       sp.textContent = " · " + part;
       wxEl.appendChild(sp);
     });
+    if (wxItem) wxItem.classList.toggle("has-watch", hasVisibleMobileWatch);
     setSplitMono(document.getElementById("pulse-wind"), trailPrefix, windParts[0], windParts[1]);
     document.getElementById("pulse-lights").textContent = "Bike lights: " + t.bikeLights;
     setSplitMono(document.getElementById("pulse-soil"), "Soil: ", soilParts[0], soilParts[1]);
