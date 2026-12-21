@@ -466,24 +466,32 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
         `\n        </div>\n      </div>`
       : '';
 
+  const audioElementHtml = hasAudio
+    ? `<audio id="letter-audio" src="${escapeHtml(baseline.audioUrl)}" preload="none"></audio>`
+    : '';
+
   const audioPlayerHtml = hasAudio
-    ? `            <div class="listen-box" role="region" aria-label="Audio briefing player">\n` +
-      `              <audio id="letter-audio" src="${escapeHtml(baseline.audioUrl)}" preload="none"></audio>\n` +
-      `              <button class="play-btn" type="button" id="play-toggle">\n` +
-      `                <svg class="ico ico--sm" aria-hidden="true"><use id="play-ico" href="#ico-play"/></svg>\n` +
-      `                <span id="play-label" data-i18n="listen">Listen</span>\n` +
-      `              </button>\n` +
-      `              <div class="audio-bar-hit" id="audio-bar" role="slider" tabindex="0" aria-label="Seek audio briefing" aria-valuemin="0" aria-valuemax="${audioDurSec}" aria-valuenow="0" aria-valuetext="0:00 of ${escapeHtml(audioDurClock)}" title="Seek audio">\n` +
-      `                <div class="audio-bar-wrap"><div class="audio-bar-fill" id="audio-fill"></div></div>\n` +
+    ? `            <div class="listen-slot" id="listen-slot">\n` +
+      `              <div class="listen-box" id="audio-player" role="region" aria-label="Audio briefing player">\n` +
+      `                <button class="play-btn" type="button" id="play-toggle">\n` +
+      `                  <svg class="ico ico--sm" aria-hidden="true"><use id="play-ico" href="#ico-play"/></svg>\n` +
+      `                  <span id="play-label" data-i18n="listen">Listen</span>\n` +
+      `                </button>\n` +
+      `                <div class="audio-bar-hit" id="audio-bar" role="slider" tabindex="0" aria-label="Seek audio briefing" aria-valuemin="0" aria-valuemax="${audioDurSec}" aria-valuenow="0" aria-valuetext="0:00 of ${escapeHtml(audioDurClock)}" title="Seek audio">\n` +
+      `                  <div class="audio-bar-wrap"><div class="audio-bar-fill" id="audio-fill"></div></div>\n` +
+      `                </div>\n` +
+      `                <span class="audio-clock" id="audio-clock" aria-hidden="true">0:00 / ${escapeHtml(audioDurClock)}</span>\n` +
+      `                <div class="audio-actions">\n` +
+      `                  <button class="speed-btn" type="button" id="speed-btn" aria-label="Playback speed: 1x. Tap to change." title="Change playback speed">1x</button>\n` +
+      `                  <button class="follow-btn" type="button" id="follow-toggle" aria-pressed="false" data-i18n="followOff">Follow text</button>\n` +
+      `                  <button class="player-dismiss-btn" type="button" id="player-dismiss-btn" aria-label="Return player to top" title="Return player to top" hidden>&times;</button>\n` +
+      `                </div>\n` +
       `              </div>\n` +
-      `              <span class="audio-clock" id="audio-clock" aria-hidden="true">0:00 / ${escapeHtml(audioDurClock)}</span>\n` +
-      `              <button class="speed-btn" type="button" id="speed-btn" aria-label="Playback speed: 1x. Tap to change." title="Change playback speed">1x</button>\n` +
       `            </div>\n` +
       `            <div class="audio-intro-cue" id="audio-intro-cue" role="status" aria-live="polite" hidden></div>\n` +
       `            <div class="audio-meta-row">\n` +
       `              <span id="audio-meta-note" data-i18n="audioNoteEn">AI-voiced briefing</span>\n` +
       `              <span class="podcast-links">\n` +
-      `                <button class="pod-chip pod-chip--follow" type="button" id="follow-toggle" aria-pressed="true" data-i18n="followOn" hidden>Following text</button>\n` +
       `                <a class="pod-chip" ${applePodcastAttrs}><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
       `                <button class="pod-chip" type="button" data-copy-rss><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRss">Podcast link</span></button>\n` +
       `              </span>\n` +
@@ -722,6 +730,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     ORIENTATION_HTML: enUi.orientationHtml,
     LETTER_TITLE: escapeHtml(config.seasonal.title),
     LETTER_DATELINE: escapeHtml(config.seasonal.dateline),
+    AUDIO_ELEMENT_HTML: audioElementHtml,
     AUDIO_PLAYER_HTML: audioPlayerHtml,
     LETTER_PARAS_HTML: letterParasHtml,
     HERO_PHOTO_SRC: escapeHtml(config.branding.heroPhoto.src),

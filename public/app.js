@@ -260,7 +260,7 @@ const [
       setTimeout(() => { if (mapInstance) mapInstance.resize(); }, 60);
     }
     if (id === "admin") loadAdminOverview();
-    if (typeof syncAudioMiniBar === "function") syncAudioMiniBar();
+    if (typeof updatePlayerFloat === "function") updatePlayerFloat();
   }
   tabs.forEach((t) => {
     t.addEventListener("click", () => showTab(t.dataset.tab, true, false));
@@ -366,9 +366,12 @@ const [
   normalizeExternalLinksForTouch(document);
 
   // -------------------------------------------------------------------------
-  // AUDIO PLAYER + SYNCED READ-ALONG HIGHLIGHT + SMART AUTO-SCROLL
+  // AUDIO PLAYER + SINGLE FLOATING BAR + SYNCED READ-ALONG + RELIABLE FOLLOW
   // -------------------------------------------------------------------------
   const audio = document.getElementById("letter-audio");
+  const playerEl = document.getElementById("audio-player");
+  const listenSlotEl = document.getElementById("listen-slot");
+  const audioDockEl = document.getElementById("audio-dock-wrap");
   const playBtn = document.getElementById("play-toggle");
   const playIco = document.getElementById("play-ico");
   const playLbl = document.getElementById("play-label");
@@ -382,33 +385,127 @@ const [
   const introCueEl = document.getElementById("audio-intro-cue");
   const letterBodyEl = document.getElementById("letter-body");
   const followBtn = document.getElementById("follow-toggle");
-  const resumeFollowBtn = document.getElementById("resume-follow-btn");
-  const listenBoxEl = document.querySelector(".listen-box");
-  const audioMiniBar = document.getElementById("audio-mini-bar");
-  const miniPauseBtn = document.getElementById("mini-pause-btn");
-  const miniClockEl = document.getElementById("mini-clock");
+  const dismissPlayerBtn = document.getElementById("player-dismiss-btn");
   const siteHeaderEl = document.getElementById("site-header");
+  const mainNavWrapEl = document.querySelector(".main-nav-wrap");
 
   const prefersReducedMotion = () => Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const fmt = (s) => (isFinite(s) ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : DEFAULT_DURATION_STR);
 
-  let followEnabled = true;
-  let userDetached = false;
-  let listenBoxInView = true;
-  let autoScrollingUntil = 0;
+  let followEnabled = false;
+  let floatArmed = false;
+  let playerFloatMode = "inline"; // "inline" | "fixed" | "sticky"
+  let floatRafId = null;
+  let followGraceUntil = 0;
+  let lastWordScrollAt = 0;
+  let touchStartY = null;
+  let touchInPlayer = false;
+  let pointerOnScrollbar = false;
   let activeSentId = null;
   let rafId = null;
   let raWordNodes = [];
   let raSentNodes = [];
 
-  function syncAudioMiniBar() {
-    if (!audioMiniBar) return;
-    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
-    const showBar = isPlaying && (!listenBoxInView || currentTab !== "season");
-    audioMiniBar.hidden = !showBar;
-    if (resumeFollowBtn) {
-      resumeFollowBtn.hidden = !(isPlaying && currentTab === "season" && userDetached);
+  function syncFollowButton() {
+    if (!followBtn) return;
+    followBtn.setAttribute("aria-pressed", followEnabled ? "true" : "false");
+    followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+  }
+
+  function getStickyHeaderBottom() {
+    if (!siteHeaderEl) return 0;
+    const pos = getComputedStyle(siteHeaderEl).position;
+    if (pos !== "sticky" && pos !== "fixed") return 0;
+    return Math.max(0, Math.round(siteHeaderEl.getBoundingClientRect().bottom));
+  }
+
+  function getDockTop() {
+    return getStickyHeaderBottom() + 8;
+  }
+
+  function getBottomChromeHeight() {
+    if (!mainNavWrapEl) return 0;
+    const pos = getComputedStyle(mainNavWrapEl).position;
+    if (pos !== "fixed" && pos !== "sticky") return 0;
+    return Math.max(0, Math.round(mainNavWrapEl.getBoundingClientRect().height));
+  }
+
+  function reparentPlayer(targetParent) {
+    if (!playerEl || !targetParent || playerEl.parentNode === targetParent) return;
+    const activeEl = document.activeElement;
+    const hadFocus = Boolean(activeEl && playerEl.contains(activeEl));
+    targetParent.appendChild(playerEl);
+    if (hadFocus && typeof activeEl.focus === "function") {
+      try { activeEl.focus({ preventScroll: true }); } catch (_) {}
     }
+  }
+
+  function updatePlayerFloat() {
+    floatRafId = null;
+    if (!playerEl || !listenSlotEl || !audioDockEl) return;
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    const dockTop = getDockTop();
+    let nextMode = "inline";
+
+    if (floatArmed) {
+      if (currentTab !== "season") {
+        nextMode = "sticky";
+      } else {
+        const slotRect = listenSlotEl.getBoundingClientRect();
+        if (slotRect.width > 0 && slotRect.top <= dockTop) {
+          nextMode = "fixed";
+        }
+      }
+    }
+
+    if (nextMode === "inline") {
+      reparentPlayer(listenSlotEl);
+      listenSlotEl.style.minHeight = "";
+      audioDockEl.hidden = true;
+      audioDockEl.classList.remove("is-fixed", "is-sticky-band");
+      audioDockEl.style.top = "";
+      audioDockEl.style.left = "";
+      audioDockEl.style.width = "";
+      playerEl.classList.remove("is-floating");
+      if (!isPlaying) floatArmed = false;
+    } else if (nextMode === "fixed") {
+      const prevH = Math.ceil(playerEl.getBoundingClientRect().height);
+      if (prevH > 0) listenSlotEl.style.minHeight = prevH + "px";
+      const slotRect = listenSlotEl.getBoundingClientRect();
+      const maxW = Math.max(240, window.innerWidth - 20);
+      const w = Math.min(Math.round(slotRect.width), maxW);
+      const left = Math.max(10, Math.min(Math.round(slotRect.left), window.innerWidth - w - 10));
+      reparentPlayer(audioDockEl);
+      audioDockEl.hidden = false;
+      audioDockEl.classList.add("is-fixed");
+      audioDockEl.classList.remove("is-sticky-band");
+      audioDockEl.style.top = dockTop + "px";
+      audioDockEl.style.left = left + "px";
+      audioDockEl.style.width = w + "px";
+      playerEl.classList.add("is-floating");
+      const floatedH = Math.ceil(playerEl.getBoundingClientRect().height);
+      if (floatedH > 0) listenSlotEl.style.minHeight = floatedH + "px";
+    } else {
+      reparentPlayer(audioDockEl);
+      listenSlotEl.style.minHeight = "";
+      audioDockEl.hidden = false;
+      audioDockEl.classList.add("is-sticky-band");
+      audioDockEl.classList.remove("is-fixed");
+      audioDockEl.style.top = dockTop + "px";
+      audioDockEl.style.left = "";
+      audioDockEl.style.width = "";
+      playerEl.classList.add("is-floating");
+    }
+
+    playerFloatMode = nextMode;
+    if (dismissPlayerBtn) {
+      dismissPlayerBtn.hidden = !(playerFloatMode !== "inline" && !isPlaying);
+    }
+  }
+
+  function scheduleFloatSync() {
+    if (floatRafId !== null) return;
+    floatRafId = requestAnimationFrame(updatePlayerFloat);
   }
 
   function syncAudioNoteCopy() {
@@ -422,15 +519,7 @@ const [
     }
   }
 
-  if (listenBoxEl && typeof IntersectionObserver === "function") {
-    const io = new IntersectionObserver((entries) => {
-      if (entries[0]) {
-        listenBoxInView = entries[0].isIntersecting;
-        syncAudioMiniBar();
-      }
-    }, { threshold: 0.15 });
-    io.observe(listenBoxEl);
-  }
+  syncFollowButton();
 
   function buildSyncedLetter(lang) {
     if (!letterBodyEl) return;
@@ -570,9 +659,8 @@ const [
   }
 
   function seekToTimestamp(sec) {
-    if (!isFinite(sec)) return;
-    userDetached = false;
-    syncAudioMiniBar();
+    if (!isFinite(sec) || !audio) return;
+    if (followEnabled) followGraceUntil = performance.now() + 600;
     const target = Math.max(0, sec + 0.01);
     const startPlay = () => {
       audio.currentTime = target;
@@ -581,7 +669,11 @@ const [
         audio.play().catch(() => {});
       }
       renderClock();
-      syncReadAlong(target, true);
+      syncReadAlong(target, false);
+      if (followEnabled) {
+        const el = findScrollTargetForTime(target);
+        if (el) scrollIntoReadingBand(el, true);
+      }
     };
     if (audio.readyState >= 1) startPlay();
     else {
@@ -613,85 +705,170 @@ const [
     });
   }
 
+  function isInIntroCue(t) {
+    return Boolean(INTRO_CUE && INTRO_CUE.end > INTRO_CUE.start && t >= INTRO_CUE.start && t <= INTRO_CUE.end);
+  }
+
+  function findMatchedSentence(t) {
+    if (!raSentNodes.length) return null;
+    let direct = null;
+    for (let i = 0; i < raSentNodes.length; i++) {
+      const s = raSentNodes[i];
+      if (t >= s.s - 0.08 && t <= s.e + 0.12) {
+        direct = s;
+      }
+    }
+    if (direct) return direct;
+    if (isInIntroCue(t)) return null;
+    // Bridge natural pauses between sentences/paragraphs (<= 2s) so highlight and follow stay steady.
+    for (let i = 0; i < raSentNodes.length - 1; i++) {
+      const prev = raSentNodes[i];
+      const next = raSentNodes[i + 1];
+      const gap = next.s - prev.e;
+      if (t > prev.e && t < next.s && gap > 0 && gap <= 2.0) {
+        return prev;
+      }
+    }
+    return null;
+  }
+
+  function findScrollTargetForTime(t) {
+    const matched = findMatchedSentence(t);
+    if (matched) return matched.el;
+    if (!raSentNodes.length) return letterBodyEl;
+    if (isInIntroCue(t) || t < raSentNodes[0].s) {
+      if (introCueEl && !introCueEl.hidden) return introCueEl;
+      return raSentNodes[0].el;
+    }
+    for (let i = 0; i < raSentNodes.length; i++) {
+      if (t < raSentNodes[i].s) return raSentNodes[i].el;
+    }
+    return raSentNodes[raSentNodes.length - 1].el;
+  }
+
+  function getTopObstructionHeight() {
+    const headerBottom = getStickyHeaderBottom();
+    if (!playerEl) return headerBottom;
+    if (playerFloatMode !== "inline") {
+      const pRect = playerEl.getBoundingClientRect();
+      if (pRect.height > 0 && pRect.bottom > headerBottom) {
+        return Math.ceil(pRect.bottom);
+      }
+    } else if (floatArmed) {
+      const pH = Math.ceil(playerEl.getBoundingClientRect().height);
+      if (pH > 0) return getDockTop() + pH;
+    }
+    return headerBottom;
+  }
+
   function scrollIntoReadingBand(el, force) {
-    if (!el || !followEnabled || (userDetached && !force)) return;
+    if (!el || !followEnabled) return;
     const seasonPanel = document.getElementById("panel-season");
     if (seasonPanel && seasonPanel.hidden) return;
     const rect = el.getBoundingClientRect();
-    const headerPos = siteHeaderEl ? getComputedStyle(siteHeaderEl).position : "static";
-    const headerH = headerPos === "sticky" || headerPos === "fixed" ? siteHeaderEl.getBoundingClientRect().height : 0;
-    const topBound = headerH + 36;
-    const bottomBound = window.innerHeight * 0.68;
-    if (!force && rect.top >= topBound && rect.bottom <= bottomBound) return;
-    const desiredTop = Math.max(headerH + 48, window.innerHeight * 0.34);
-    const targetY = Math.max(0, window.scrollY + rect.top - desiredTop);
-    autoScrollingUntil = performance.now() + 900;
+    if (rect.width === 0 && rect.height === 0) return;
+
+    const topChrome = getTopObstructionHeight();
+    const bottomChrome = getBottomChromeHeight();
+    const viewH = window.innerHeight;
+    const safeTop = topChrome + 20;
+    const safeBottom = Math.max(safeTop + 72, viewH - bottomChrome - 24);
+    const bandH = safeBottom - safeTop;
+    const bandTop = safeTop + Math.min(36, bandH * 0.1);
+    const bandBottom = safeTop + bandH * 0.74;
+
+    if (!force && rect.top >= bandTop && rect.bottom <= bandBottom) return;
+    const desiredTop = safeTop + Math.min(72, bandH * 0.22);
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewH);
+    const targetY = Math.max(0, Math.min(maxScroll, window.scrollY + rect.top - desiredTop));
+    if (Math.abs(targetY - window.scrollY) < 4) return;
     window.scrollTo({ top: targetY, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
 
-  // Immediately surrender auto-scroll whenever the user initiates any manual scroll gesture so
-  // read-along never fights a reader trying to scroll up to Pause or browse the page.
-  function detachFollowOnUserScroll() {
-    if (!audio || audio.paused || !followEnabled) return;
-    if (performance.now() < autoScrollingUntil) return;
-    if (!userDetached) {
-      userDetached = true;
-      syncAudioMiniBar();
-    }
+  // Surrender follow cleanly on deliberate user scroll gestures without false detaches from
+  // smooth scrolling, layout shifts, or residual trackpad momentum.
+  function disableFollowFromUserScroll() {
+    if (!followEnabled) return;
+    if (performance.now() < followGraceUntil) return;
+    followEnabled = false;
+    syncFollowButton();
   }
-  window.addEventListener("wheel", detachFollowOnUserScroll, { passive: true });
-  window.addEventListener("touchmove", detachFollowOnUserScroll, { passive: true });
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "PageUp" || e.key === "PageDown" || e.key === "Home" || e.key === "End") {
-      detachFollowOnUserScroll();
-    }
-  });
-  let lastManualScrollY = window.scrollY || 0;
-  window.addEventListener("scroll", () => {
-    const curY = window.scrollY || 0;
-    if (audio && !audio.paused && followEnabled && performance.now() >= autoScrollingUntil && Math.abs(curY - lastManualScrollY) > 6) {
-      detachFollowOnUserScroll();
-    }
-    lastManualScrollY = curY;
-    if (listenBoxEl && typeof IntersectionObserver !== "function") {
-      const r = listenBoxEl.getBoundingClientRect();
-      listenBoxInView = r.bottom > 0 && r.top < window.innerHeight;
-      syncAudioMiniBar();
+
+  window.addEventListener("wheel", (e) => {
+    if (!followEnabled) return;
+    if (Math.abs(e.deltaY) < 8) return;
+    disableFollowFromUserScroll();
+  }, { passive: true });
+
+  window.addEventListener("touchstart", (e) => {
+    if (e.touches && e.touches.length === 1) {
+      touchStartY = e.touches[0].clientY;
+      touchInPlayer = Boolean(playerEl && e.target && playerEl.contains(e.target));
+    } else {
+      touchStartY = null;
+      touchInPlayer = false;
     }
   }, { passive: true });
+
+  window.addEventListener("touchmove", (e) => {
+    if (!followEnabled || touchStartY === null || touchInPlayer || !e.touches || !e.touches.length) return;
+    if (Math.abs(e.touches[0].clientY - touchStartY) >= 18) {
+      disableFollowFromUserScroll();
+      touchStartY = null;
+    }
+  }, { passive: true });
+
+  window.addEventListener("touchend", () => { touchStartY = null; touchInPlayer = false; }, { passive: true });
+  window.addEventListener("touchcancel", () => { touchStartY = null; touchInPlayer = false; }, { passive: true });
+
+  window.addEventListener("pointerdown", (e) => {
+    pointerOnScrollbar = Boolean(e.pointerType === "mouse" && e.clientX >= document.documentElement.clientWidth - 20);
+  }, { passive: true });
+  window.addEventListener("pointerup", () => { pointerOnScrollbar = false; }, { passive: true });
+  window.addEventListener("pointercancel", () => { pointerOnScrollbar = false; }, { passive: true });
+
+  window.addEventListener("keydown", (e) => {
+    if (!followEnabled) return;
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown" && e.key !== "PageUp" && e.key !== "PageDown" && e.key !== "Home" && e.key !== "End" && e.key !== " ") return;
+    const t = e.target;
+    if (t && typeof t.closest === "function" && t.closest('button, a, input, textarea, select, [role="slider"], [role="tab"], [role="menuitemradio"]')) {
+      return;
+    }
+    disableFollowFromUserScroll();
+  });
+
+  window.addEventListener("scroll", () => {
+    scheduleFloatSync();
+    if (pointerOnScrollbar && followEnabled) {
+      disableFollowFromUserScroll();
+    }
+  }, { passive: true });
+  window.addEventListener("resize", scheduleFloatSync, { passive: true });
 
   if (followBtn) {
     followBtn.addEventListener("click", () => {
       followEnabled = !followEnabled;
-      followBtn.setAttribute("aria-pressed", followEnabled ? "true" : "false");
-      followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+      syncFollowButton();
       if (followEnabled) {
-        userDetached = false;
-        const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
-        if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
+        followGraceUntil = performance.now() + 600;
+        if (currentTab !== "season") {
+          showTab("season", true, false);
+        }
+        const curT = audio ? (audio.currentTime || 0) : 0;
+        if (audio && (!audio.paused || (curT > 0 && !audio.ended))) {
+          const targetEl = findScrollTargetForTime(curT);
+          if (targetEl) {
+            requestAnimationFrame(() => scrollIntoReadingBand(targetEl, true));
+          }
+        }
       }
-      syncAudioMiniBar();
     });
   }
-  if (miniPauseBtn) {
-    miniPauseBtn.addEventListener("click", () => {
-      if (audio && !audio.paused) {
-        audio.pause();
-        announce(tr("pause"));
-      }
-    });
-  }
-  if (resumeFollowBtn) {
-    resumeFollowBtn.addEventListener("click", () => {
-      userDetached = false;
-      followEnabled = true;
-      if (followBtn) {
-        followBtn.setAttribute("aria-pressed", "true");
-        followBtn.textContent = tr("followOn");
-      }
-      syncAudioMiniBar();
-      const activeSentObj = raSentNodes.find((s) => s.id === activeSentId);
-      if (activeSentObj) scrollIntoReadingBand(activeSentObj.el, true);
+
+  if (dismissPlayerBtn) {
+    dismissPlayerBtn.addEventListener("click", () => {
+      floatArmed = false;
+      updatePlayerFloat();
     });
   }
 
@@ -701,7 +878,7 @@ const [
 
     // Intro cue banner during intro while actively playing
     if (introCueEl) {
-      if (isActivelyPlaying && t >= INTRO_CUE.start && t <= INTRO_CUE.end) {
+      if (isActivelyPlaying && isInIntroCue(t)) {
         introCueEl.textContent = INTRO_CUE.text[currentLang] || INTRO_CUE.text.en;
         introCueEl.hidden = false;
       } else {
@@ -710,15 +887,7 @@ const [
     }
 
     // Find active sentence only while actively playing (pausing clears frozen highlights)
-    let matchedSent = null;
-    if (isActivelyPlaying) {
-      for (let i = 0; i < raSentNodes.length; i++) {
-        const s = raSentNodes[i];
-        if (t >= s.s - 0.06 && t <= s.e + 0.45) {
-          matchedSent = s;
-        }
-      }
-    }
+    const matchedSent = isActivelyPlaying ? findMatchedSentence(t) : null;
 
     const prevSentId = activeSentId;
     activeSentId = matchedSent ? matchedSent.id : null;
@@ -729,6 +898,7 @@ const [
     });
 
     // Word-level highlighting in English (only while actively playing)
+    let activeWordEl = null;
     if (currentLang === "en" && isActivelyPlaying) {
       for (let i = 0; i < raWordNodes.length; i++) {
         const w = raWordNodes[i];
@@ -736,6 +906,7 @@ const [
         const isPast = t > w.e + 0.06;
         w.el.classList.toggle("is-now", isNow);
         w.el.classList.toggle("is-past", isPast && w.sid === activeSentId);
+        if (isNow) activeWordEl = w.el;
       }
     } else if (raWordNodes.length) {
       raWordNodes.forEach((w) => {
@@ -743,9 +914,15 @@ const [
       });
     }
 
-    // Auto-scroll only on sentence transitions (never on every word tick)
-    if (allowScroll && isActivelyPlaying && matchedSent && activeSentId !== prevSentId) {
-      scrollIntoReadingBand(matchedSent.el, false);
+    // Auto-scroll when Follow text is explicitly turned on
+    if (allowScroll && isActivelyPlaying && followEnabled) {
+      if (matchedSent && activeSentId !== prevSentId) {
+        scrollIntoReadingBand(matchedSent.el, false);
+        lastWordScrollAt = performance.now();
+      } else if (activeWordEl && performance.now() - lastWordScrollAt >= 450) {
+        scrollIntoReadingBand(activeWordEl, false);
+        lastWordScrollAt = performance.now();
+      }
     }
   }
 
@@ -772,7 +949,6 @@ const [
     const cur = fmt(rawCur);
     const clockStr = cur + " / " + dur;
     clk.textContent = clockStr;
-    if (miniClockEl) miniClockEl.textContent = clockStr;
     if (bar) {
       bar.setAttribute("aria-valuemax", String(Math.round(rawDur)));
       bar.setAttribute("aria-valuenow", String(Math.round(rawCur)));
@@ -782,23 +958,26 @@ const [
   if (audio && playBtn && bar) {
     audio.addEventListener("loadedmetadata", renderClock);
     audio.addEventListener("play", () => {
+      floatArmed = true;
       playIco.setAttribute("href", "#ico-pause");
       playLbl.textContent = tr("pause");
       playBtn.classList.add("is-playing");
-      if (followBtn) followBtn.hidden = false;
       syncAudioNoteCopy();
-      syncAudioMiniBar();
+      updatePlayerFloat();
       startRafSync();
+      if (followEnabled) {
+        followGraceUntil = performance.now() + 600;
+        const targetEl = findScrollTargetForTime(audio.currentTime || 0);
+        if (targetEl) scrollIntoReadingBand(targetEl, false);
+      }
     });
     audio.addEventListener("pause", () => {
       playIco.setAttribute("href", "#ico-play");
       if (!audio.ended) playLbl.textContent = tr("listen");
       playBtn.classList.remove("is-playing");
-      if (followBtn) followBtn.hidden = true;
-      userDetached = false;
       if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
       syncAudioNoteCopy();
-      syncAudioMiniBar();
+      updatePlayerFloat();
       syncReadAlong(audio.currentTime || 0, false);
     });
     audio.addEventListener("timeupdate", () => {
@@ -810,24 +989,25 @@ const [
     });
     audio.addEventListener("seeked", () => {
       renderClock();
-      syncReadAlong(audio.currentTime || 0, !audio.paused);
+      syncReadAlong(audio.currentTime || 0, false);
+      if (followEnabled && !audio.paused) {
+        const targetEl = findScrollTargetForTime(audio.currentTime || 0);
+        if (targetEl) scrollIntoReadingBand(targetEl, true);
+      }
     });
     audio.addEventListener("ended", () => {
       playIco.setAttribute("href", "#ico-play");
       playLbl.textContent = tr("replay");
       playBtn.classList.remove("is-playing");
-      if (followBtn) followBtn.hidden = true;
       fill.style.width = "100%";
-      userDetached = false;
       syncAudioNoteCopy();
-      syncAudioMiniBar();
+      updatePlayerFloat();
       syncReadAlong(audio.duration || DEFAULT_DURATION_SEC, false);
     });
     playBtn.addEventListener("click", () => {
       if (audio.paused) {
         audio.playbackRate = getPlaybackSpeed();
         if (audio.ended) audio.currentTime = 0;
-        userDetached = false;
         audio.play().catch(() => {});
       } else {
         audio.pause();
@@ -860,9 +1040,14 @@ const [
       else if (e.key === "End") next = dur;
       if (next !== null) {
         e.preventDefault();
+        if (followEnabled) followGraceUntil = performance.now() + 600;
         audio.currentTime = next;
         renderClock();
-        syncReadAlong(next, true);
+        syncReadAlong(next, false);
+        if (followEnabled && !audio.paused) {
+          const targetEl = findScrollTargetForTime(next);
+          if (targetEl) scrollIntoReadingBand(targetEl, true);
+        }
       }
     });
   }
@@ -917,6 +1102,7 @@ const [
     document.documentElement.setAttribute("data-size", big ? "large" : "normal");
     try { localStorage.setItem(STORAGE_PREFIX + "_size", big ? "large" : "normal"); } catch (_) {}
     syncTextSizeUi();
+    scheduleFloatSync();
     announce(big ? (tr("largerText") || "Larger text") : (tr("normalText") || "Normal text"));
   }
   if (szBtn) szBtn.addEventListener("click", toggleTextSize);
@@ -3340,7 +3526,7 @@ const [
     if (playLbl && audio) {
       playLbl.textContent = audio.paused ? (audio.ended ? tr("replay") : tr("listen")) : tr("pause");
     }
-    if (followBtn) followBtn.textContent = followEnabled ? tr("followOn") : tr("followOff");
+    syncFollowButton();
     syncAudioNoteCopy();
     syncAlertsUi();
     if (expandBtn) expandBtn.textContent = allExpanded ? tr("collapseAll") : tr("expandAll");

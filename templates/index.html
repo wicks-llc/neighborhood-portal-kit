@@ -142,7 +142,10 @@
   </div>
 </div>
 
+{{AUDIO_ELEMENT_HTML}}
+
 <main class="shell" id="main-content" tabindex="-1">
+  <div class="audio-dock-wrap" id="audio-dock-wrap" hidden></div>
   <!-- TAB 1: THIS SEASON -->
   <section id="panel-season" role="tabpanel" aria-labelledby="tab-season" data-panel="season">
     <div class="season-grid">
@@ -690,18 +693,6 @@
   <span class="footer-theme"><button type="button" class="footer-link-btn" id="theme-cycle-btn"><span data-i18n="themeLabel">Theme</span>: <span data-theme-current>Auto</span></button><span hidden><span data-theme-name="auto" data-i18n="themeAuto">Auto</span><span data-theme-name="light" data-i18n="themeLight">Light</span><span data-theme-name="dark" data-i18n="themeDark">Dark</span></span></span>
   <span class="footer-oss-note" data-i18n-html="footerOssHtml">Wish your neighborhood had a site like this? Steal the code! It's free and open source on <a href="https://github.com/wicks-llc/neighborhood-portal-kit" target="_blank" rel="noopener">GitHub</a> with starter skills you can hand to your AI assistant to build your own.</span>
 </footer>
-
-<div class="audio-mini-bar" id="audio-mini-bar" role="region" aria-label="Audio playback controls" hidden>
-  <button class="audio-mini-pause" type="button" id="mini-pause-btn">
-    <svg class="ico ico--sm" aria-hidden="true"><use href="#ico-pause"/></svg>
-    <span data-i18n="pause">Pause</span>
-  </button>
-  <span class="audio-mini-clock" id="mini-clock" aria-hidden="true">0:00 / 0:00</span>
-  <button class="audio-mini-jump" type="button" id="resume-follow-btn" hidden>
-    <span class="resume-dot" aria-hidden="true"></span>
-    <span data-i18n="resumeFollow">Current line</span>
-  </button>
-</div>
 
 <!-- SIGN-IN / ACCOUNT MODAL -->
 <div class="modal-backdrop" id="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
