@@ -548,6 +548,7 @@ html[data-theme="dark"] .listen-box.is-floating { background: color-mix(in srgb,
   white-space: nowrap;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
+.follow-btn[hidden] { display: none; }
 .follow-btn:hover { border-color: var(--link); background: var(--surface-hover); }
 .follow-btn[aria-pressed="true"] {
   background: var(--tab-active-bg);
@@ -1377,15 +1378,21 @@ html[data-theme="dark"] .maplibregl-ctrl-attrib a { color: var(--link) !importan
   .shell { padding: 14px 10px 48px; }
   .card, .card--tight { padding: 16px 14px; border-radius: 10px; }
   .letter-body { font-size: 1.03rem; line-height: 1.66; }
-  .listen-box { display: grid; grid-template-columns: auto minmax(64px, 1fr) auto; align-items: center; gap: 8px; padding: 8px 9px; }
-  .play-btn { min-width: 84px; min-height: 36px; padding: 6px 10px; font-size: 0.82rem; grid-column: 1; grid-row: 1; }
-  .audio-bar-hit { grid-column: 2; grid-row: 1; width: 100%; min-width: 0; padding: 14px 0; margin: -8px 0; }
+  .listen-box { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 9px 10px; }
+  .play-btn { min-width: 92px; min-height: 36px; padding: 7px 12px; font-size: 0.84rem; grid-column: 1; grid-row: 1; }
+  .audio-clock { min-width: 86px; font-size: 0.76rem; text-align: center; grid-column: 2; grid-row: 1; }
+  .audio-actions { grid-column: 3; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; gap: 6px; }
+  .speed-btn { min-width: 56px; height: 36px; font-size: 0.76rem; }
+  .audio-bar-hit { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; padding: 12px 0; margin: -6px 0; }
   .audio-bar-wrap { height: 8px; }
-  .audio-clock { min-width: 0; font-size: 0.74rem; text-align: right; grid-column: 3; grid-row: 1; }
-  .audio-actions { grid-column: 1 / -1; grid-row: 2; width: 100%; display: flex; align-items: center; gap: 6px; }
-  .speed-btn { min-width: 48px; height: 34px; font-size: 0.76rem; }
-  .follow-btn { height: 34px; padding: 0 10px; font-size: 0.75rem; }
-  .player-dismiss-btn { width: 34px; height: 34px; margin-left: auto; }
+  .listen-box.is-active { grid-template-columns: auto minmax(0, 1fr); gap: 7px 8px; padding: 8px 10px; }
+  .listen-box.is-active .play-btn { min-width: 84px; padding: 6px 10px; font-size: 0.82rem; grid-column: 1; grid-row: 1; }
+  .listen-box.is-active .audio-bar-hit { grid-column: 2; grid-row: 1; padding: 14px 0; margin: -8px 0; }
+  .listen-box.is-active .audio-clock { grid-column: 1; grid-row: 2; min-width: 0; text-align: left; font-size: 0.73rem; }
+  .listen-box.is-active .audio-actions { grid-column: 2; grid-row: 2; justify-self: end; gap: 5px; }
+  .listen-box.is-active .speed-btn { min-width: 44px; height: 34px; padding: 0 7px; font-size: 0.75rem; }
+  .follow-btn { height: 34px; padding: 0 9px; font-size: 0.74rem; }
+  .player-dismiss-btn { width: 32px; height: 34px; }
   .audio-meta-row { gap: 8px; }
   .audio-meta-row .podcast-links { width: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
   .audio-meta-row .pod-chip { flex: 0 1 auto; justify-content: center; min-height: 34px; padding: 5px 8px; font-size: 0.72rem; }

@@ -483,7 +483,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `                <span class="audio-clock" id="audio-clock" aria-hidden="true">0:00 / ${escapeHtml(audioDurClock)}</span>\n` +
       `                <div class="audio-actions">\n` +
       `                  <button class="speed-btn" type="button" id="speed-btn" aria-label="Playback speed: 1x. Tap to change." title="Change playback speed">1x</button>\n` +
-      `                  <button class="follow-btn" type="button" id="follow-toggle" aria-pressed="false" data-i18n="followOff">Follow text</button>\n` +
+      `                  <button class="follow-btn" type="button" id="follow-toggle" aria-pressed="false" data-i18n="followOff" hidden>Follow text</button>\n` +
       `                  <button class="player-dismiss-btn" type="button" id="player-dismiss-btn" aria-label="Return player to top" title="Return player to top" hidden>&times;</button>\n` +
       `                </div>\n` +
       `              </div>\n` +

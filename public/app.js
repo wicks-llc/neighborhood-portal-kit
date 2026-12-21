@@ -498,6 +498,11 @@ const [
     }
 
     playerFloatMode = nextMode;
+    const isActivePlayer = isPlaying || playerFloatMode !== "inline";
+    playerEl.classList.toggle("is-active", isActivePlayer);
+    if (followBtn) {
+      followBtn.hidden = !isActivePlayer;
+    }
     if (dismissPlayerBtn) {
       dismissPlayerBtn.hidden = !(playerFloatMode !== "inline" && !isPlaying);
     }
