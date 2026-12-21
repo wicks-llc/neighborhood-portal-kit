@@ -1841,8 +1841,7 @@ const [
     document.querySelector(".pulse-bar"),
     document.getElementById("attrib-bar"),
     document.getElementById("main-content"),
-    document.getElementById("site-footer"),
-    document.getElementById("audio-mini-bar")
+    document.getElementById("site-footer")
   ].filter(Boolean);
   let lastFocusedBeforeModal = null;
 
@@ -2817,7 +2816,10 @@ const [
     try {
       const data = await api("/api/admin/audit-logs" + qs);
       renderAuditLogs(data.logs || []);
-    } catch (_) {}
+    } catch (err) {
+      const body = document.getElementById("adm-audit-body");
+      if (body) body.innerHTML = '<tr><td colspan="5" style="color:var(--err-ink);">Could not load audit log: ' + escapeHtml((err && err.message) || "request failed") + "</td></tr>";
+    }
   }
 
   function closeGovernanceAction() {
@@ -2973,7 +2975,11 @@ const [
           );
         })
         .join("");
-    } catch (_) {}
+    } catch (err) {
+      if (requestSeq !== rosterRequestSeq) return;
+      const body = document.getElementById("adm-roster-body");
+      if (body) body.innerHTML = '<tr><td colspan="5" style="color:var(--err-ink);">Could not load resident roster: ' + escapeHtml((err && err.message) || "request failed") + "</td></tr>";
+    }
   }
 
   async function updateRecipientPreview() {
@@ -3008,11 +3014,13 @@ const [
         activeAdmins < 2
           ? " Warning: only 1 active admin exists. Promote a second board member before handing off."
           : "";
-      banner.textContent =
-        "Signed in as " + roleTitle + " · " + activeAdmins + " active admin(s), " +
-        activeBoard + " board member(s), " + archivedRes + " archived resident(s)." + warnSuffix;
-      banner.className = "status-msg adm-stewardship-bar" + (activeAdmins < 2 ? " is-warn" : "");
-      banner.hidden = false;
+      if (banner) {
+        banner.textContent =
+          "Signed in as " + roleTitle + " · " + activeAdmins + " active admin(s), " +
+          activeBoard + " board member(s), " + archivedRes + " archived resident(s)." + warnSuffix;
+        banner.className = "status-msg adm-stewardship-bar" + (activeAdmins < 2 ? " is-warn" : "");
+        banner.hidden = false;
+      }
 
       const reqList = document.getElementById("adm-requests-list");
       if (!data.pendingRequests || data.pendingRequests.length === 0) {
@@ -3056,9 +3064,9 @@ const [
           .join("");
       }
       renderAuditLogs(data.recentAuditLogs || []);
-      loadAdminRoster();
-      updateRecipientPreview();
     } catch (_) {}
+    loadAdminRoster();
+    updateRecipientPreview();
   }
 
   document.getElementById("adm-roster-body").addEventListener("click", (e) => {
