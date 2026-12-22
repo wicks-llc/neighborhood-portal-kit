@@ -152,8 +152,6 @@ export interface SiteConfig {
     logoDark: string;
     /** Optional vector favicon; browsers that support SVG icons use it over the PNG. */
     faviconSvg?: string;
-    /** Optional spinning part of the logo, cut out as a square sprite (see scripts/build-site.mjs). */
-    logoRotor?: { light: string; dark?: string; centerX: number; centerY: number; radius: number; width: number; height: number };
     appleTouchIcon: string;
     favicon: string;
     podcastCover: string;

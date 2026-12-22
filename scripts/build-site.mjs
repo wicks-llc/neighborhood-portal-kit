@@ -139,19 +139,6 @@ function copyDirRecursive(src, dest) {
   }
 }
 
-
-// Optional spinning logo part (a windmill rotor, a pinwheel...). Coordinates are in the
-// logo image's own pixels; the sprite is a square cut-out centered on (centerX, centerY).
-function logoRotorHtml(branding) {
-  const r = branding && branding.logoRotor;
-  if (!r || !r.light) return '';
-  const pct = (v, total) => `${((v / total) * 100).toFixed(4)}%`;
-  const style = `left:${pct(r.centerX - r.radius, r.width)};top:${pct(r.centerY - r.radius, r.height)};width:${pct(r.radius * 2, r.width)};height:${pct(r.radius * 2, r.height)}`;
-  const dark = r.dark || r.light;
-  return `        <span class="logo-rotor logo-rotor--light" style="${style};background-image:url('${escapeHtml(r.light)}')"></span>\n` +
-    `        <span class="logo-rotor logo-rotor--dark" style="${style};background-image:url('${escapeHtml(dark)}')"></span>\n`;
-}
-
 export function buildSite({ configPath, outDir = '.' } = {}) {
   const resolvedConfig = path.resolve(ROOT, configPath || 'site.config.json');
   if (!fs.existsSync(resolvedConfig)) {
@@ -722,7 +709,6 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     BRAND_ARIA_LABEL: escapeHtml(`${config.name}, ${config.cityState}`),
     LOGO_LIGHT: escapeHtml(config.branding.logoLight),
     LOGO_DARK: escapeHtml(config.branding.logoDark),
-    LOGO_ROTOR_HTML: logoRotorHtml(config.branding),
     CITY_STATE: escapeHtml(config.cityState),
     LANG_MENU_HTML: langMenuHtml,
     WEATHER_BAR_ARIA: escapeHtml(config.telemetry?.weatherBarAriaLabel || `Live ${config.cityState} weather`),
@@ -787,7 +773,6 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       FAVICON_SVG_LINK: config.branding.faviconSvg ? `\n<link rel="icon" type="image/svg+xml" href="${escapeHtml(config.branding.faviconSvg)}">` : '',
       LOGO_LIGHT: escapeHtml(config.branding.logoLight),
       LOGO_DARK: escapeHtml(config.branding.logoDark),
-    LOGO_ROTOR_HTML: logoRotorHtml(config.branding),
       PORTAL_NAME: escapeHtml(config.officialPortal.name),
       PORTAL_FEED_URL: escapeHtml(config.officialPortal.feedUrl),
       MAIL_FROM: escapeHtml(config.notifications?.mailFrom || `hello@${printOriginHost}`),

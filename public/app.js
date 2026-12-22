@@ -3417,12 +3417,9 @@ const [
   window.addEventListener("hashchange", applyHash);
 
   // Live neighborhood weather & trail telemetry
-  // Header weather: the logo's windmill turns with the real wind, and light snow or rain
-  // drifts across the header only while it's actually falling. Decorative; reduced motion turns it off.
+  // Header weather: light snow or rain drifts across the header only while it's actually falling.
+  // Decorative; reduced motion turns it off.
   function applyHeaderWeather(t) {
-    const mph = t && typeof t.windMph === "number" ? t.windMph : 4;
-    const seconds = Math.max(2.5, Math.min(20, 36 / Math.max(mph, 1.8)));
-    document.documentElement.style.setProperty("--rotor-dur", seconds.toFixed(1) + "s");
     const fx = document.getElementById("header-fx");
     if (!fx) return;
     fx.textContent = "";
