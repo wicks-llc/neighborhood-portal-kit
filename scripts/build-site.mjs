@@ -51,6 +51,65 @@ function stripHtmlForSchema(html) {
     .trim();
 }
 
+function escapeVcard(s) {
+  return String(s ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+export function buildContactsVcard(config) {
+  const safeSlug = String(config.slug || 'neighborhood').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'neighborhood';
+  const fileName = `${safeSlug}-contacts.vcf`;
+  const siteName = String(config.name || 'Neighborhood').trim();
+  const mgmtName = String(config.contacts?.managementName || '').trim().toLowerCase();
+  const mgmtPhoneDigits = String(config.contacts?.managementPhone || '').replace(/\D/g, '');
+  const mgmtEmail = String(config.contacts?.managementEmail || '').trim();
+  const portalUrl = String(config.officialPortal?.feedUrl || '').trim();
+
+  const phoneEntries = (config.contacts?.whoToCall || []).filter(
+    (c) => typeof c?.href === 'string' && /^tel:/i.test(c.href.trim())
+  );
+
+  const cards = phoneEntries.map((c) => {
+    const org = String(c.org || '').trim();
+    const sub = String(c.sub || '').trim();
+    const phone = String(c.label || c.href.replace(/^tel:/i, '')).trim();
+    const phoneDigits = String(c.href || '').replace(/\D/g, '');
+    const isMgmt =
+      (mgmtPhoneDigits && phoneDigits === mgmtPhoneDigits) ||
+      (mgmtName && org.toLowerCase() === mgmtName);
+
+    const noteParts = [siteName];
+    if (sub) noteParts.push(sub);
+    if (isMgmt && portalUrl) noteParts.push(`Portal: ${portalUrl}`);
+
+    const lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'N:;;;;',
+      `FN:${escapeVcard(org)}`,
+      `ORG:${escapeVcard(org)}`,
+      'X-ABShowAs:COMPANY',
+      `TEL;TYPE=WORK,VOICE:${phone}`,
+    ];
+    if (isMgmt && mgmtEmail) {
+      lines.push(`EMAIL;TYPE=INTERNET,WORK:${mgmtEmail}`);
+    }
+    if (c.orgUrl && /^https?:\/\//i.test(String(c.orgUrl).trim())) {
+      lines.push(`URL:${String(c.orgUrl).trim()}`);
+    }
+    lines.push(`NOTE:${escapeVcard(noteParts.join(' · '))}`);
+    lines.push(`CATEGORIES:${escapeVcard(siteName)}`);
+    lines.push('END:VCARD');
+    return lines.join('\r\n');
+  });
+
+  const vcf = cards.length > 0 ? `${cards.join('\r\n')}\r\n` : '';
+  return { vcf, count: cards.length, fileName };
+}
+
 function buildJsonLdScript(config) {
   const origin = String(config.origin || '').replace(/\/+$/, '');
   const graph = [
@@ -530,6 +589,18 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     })
     .join('\n');
 
+  const contactsVcard = buildContactsVcard(config);
+  if (contactsVcard.count > 0) {
+    fs.writeFileSync(path.join(publicDir, 'contacts.vcf'), contactsVcard.vcf, 'utf8');
+  }
+  const contactsSaveBarHtml =
+    contactsVcard.count > 0
+      ? `          <div class="phone-save-bar">\n` +
+        `            <a class="phone-save-btn" id="save-contacts-btn" href="/contacts.vcf" data-save-contacts data-contacts-count="${contactsVcard.count}" data-contacts-file="${escapeHtml(contactsVcard.fileName)}" data-i18n="saveContactsBtn">${escapeHtml(enUi.saveContactsBtn)}</a>\n` +
+        `            <span class="phone-save-hint" data-i18n="saveContactsHint">${escapeHtml(enUi.saveContactsHint)}</span>\n` +
+        `          </div>`
+      : '';
+
   const mapPillsHtml = Object.entries(config.spots || {})
     .map(([spotId, spot]) => {
       const swatch = spot.num ? `<span class="swatch" style="background:${escapeHtml(spot.color)}"></span>` : '';
@@ -731,6 +802,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     PORTAL_NAME: escapeHtml(config.officialPortal.name),
     FRIDGE_ROWS_HTML: fridgeRowsHtml,
     WHO_TO_CALL_HTML: whoToCallHtml,
+    CONTACTS_SAVE_BAR_HTML: contactsSaveBarHtml,
     MAP_REGION_ARIA: escapeHtml(`Interactive neighborhood map of ${config.name}`),
     MAP_PILLS_HTML: mapPillsHtml,
     DEFAULT_SPOT_PHOTO: escapeHtml(firstSpot?.photo || config.branding.heroPhoto.src),
@@ -781,8 +853,8 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     fs.writeFileSync(path.join(publicDir, 'privacy.html'), privacyHtml);
   }
 
-  // Keep the static-asset X-Robots-Tag in public/_headers in step with config.robotsNoindex
-  // (the Worker applies the same rule at runtime via ROBOTS_NOINDEX).
+  // Keep the static-asset X-Robots-Tag and /contacts.vcf filename in public/_headers
+  // in step with config.robotsNoindex and config.slug.
   const headersPath = path.join(publicDir, '_headers');
   if (fs.existsSync(headersPath)) {
     const robotsLine = '  X-Robots-Tag: noindex, nofollow';
@@ -790,6 +862,15 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     if (config.robotsNoindex !== false) {
       const permissionsIdx = lines.findIndex((l) => l.startsWith('  Permissions-Policy:'));
       lines.splice(permissionsIdx + 1, 0, robotsLine);
+    }
+    const vcfIdx = lines.findIndex((l) => l.trim() === '/contacts.vcf');
+    if (vcfIdx >= 0) {
+      for (let i = vcfIdx + 1; i < lines.length && lines[i].startsWith('  '); i++) {
+        if (lines[i].trimStart().startsWith('Content-Disposition:')) {
+          lines[i] = `  Content-Disposition: attachment; filename="${contactsVcard.fileName}"`;
+          break;
+        }
+      }
     }
     fs.writeFileSync(headersPath, lines.join('\n'));
   }

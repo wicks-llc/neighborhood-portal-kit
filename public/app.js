@@ -312,6 +312,22 @@ const [
       }
       return;
     }
+    const saveContactsBtn = e.target.closest("[data-save-contacts]");
+    if (saveContactsBtn) {
+      const count = saveContactsBtn.getAttribute("data-contacts-count") || "";
+      const fileName = saveContactsBtn.getAttribute("data-contacts-file") || "contacts.vcf";
+      const msg = (tr("contactsSavedNote") || "Downloaded {file}. Open it to add all {count} contacts at once.")
+        .replace("{file}", fileName)
+        .replace("{count}", count);
+      announce(msg);
+      const noteEl = document.getElementById("contacts-status-note");
+      if (noteEl) {
+        noteEl.textContent = msg;
+        noteEl.className = "status-msg is-ok";
+        noteEl.hidden = false;
+      }
+      return;
+    }
     const icsBtn = e.target.closest("[data-ics]");
     if (icsBtn) {
       const ev = EV[icsBtn.dataset.ics];
