@@ -1,0 +1,51 @@
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Cedar Valley Management
+ORG:Cedar Valley Management
+X-ABShowAs:COMPANY
+TEL;TYPE=WORK,VOICE:937-555-0140
+EMAIL;TYPE=INTERNET,WORK:hoa@oakridgecommons.example.org
+NOTE:Oakridge Commons · Dues\, rear lanes\, ARC · Portal: https://portal.oakridgecommons.example.org/feed
+CATEGORIES:Oakridge Commons
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Greenbrier Street Dept
+ORG:Greenbrier Street Dept
+X-ABShowAs:COMPANY
+TEL;TYPE=WORK,VOICE:937-555-0162
+NOTE:Oakridge Commons · Front neighborhood streets
+CATEGORIES:Oakridge Commons
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Valley Waste & Recycling
+ORG:Valley Waste & Recycling
+X-ABShowAs:COMPANY
+TEL;TYPE=WORK,VOICE:937-555-0174
+NOTE:Oakridge Commons · Trash & curbside pickup
+CATEGORIES:Oakridge Commons
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Greene Trail Parks
+ORG:Greene Trail Parks
+X-ABShowAs:COMPANY
+TEL;TYPE=WORK,VOICE:937-555-0181
+NOTE:Oakridge Commons · Cedar Creek Trail & Pavilion
+CATEGORIES:Oakridge Commons
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Miami Valley Electric
+ORG:Miami Valley Electric
+X-ABShowAs:COMPANY
+TEL;TYPE=WORK,VOICE:800-555-0195
+NOTE:Oakridge Commons · Power & streetlamp outages
+CATEGORIES:Oakridge Commons
+END:VCARD

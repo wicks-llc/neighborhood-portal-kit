@@ -48,6 +48,8 @@ export interface FridgeDateConfig {
   desc: string;
   icsKey?: string;
   tagLabel?: string;
+  /** Optional plain-text mailing address shown as a one-tap Copy button under this date. */
+  copyAddress?: string;
   calendarEvent?: {
     summary: string;
     location: string;
@@ -134,6 +136,8 @@ export interface SiteConfig {
   footer: {
     builtBy: string;
     printBy: string;
+    /** Optional HTML shown in the top orientation strip below the weather bar. Defaults to a plain-English neighbor-guide + official-portal notice. */
+    orientationHtml?: string;
   };
   officialPortal: {
     name: string;
@@ -148,8 +152,6 @@ export interface SiteConfig {
     logoDark: string;
     /** Optional vector favicon; browsers that support SVG icons use it over the PNG. */
     faviconSvg?: string;
-    /** Optional spinning part of the logo, cut out as a square sprite (see scripts/build-site.mjs). */
-    logoRotor?: { light: string; dark?: string; centerX: number; centerY: number; radius: number; width: number; height: number };
     appleTouchIcon: string;
     favicon: string;
     podcastCover: string;
@@ -238,6 +240,8 @@ export interface SiteConfig {
   };
   podcast: {
     enabled: boolean;
+    /** Optional Apple Podcasts Connect directory URL (e.g. https://podcasts.apple.com/...). When omitted, direct RSS handoff with clipboard copy is used. */
+    appleUrl?: string;
     title: string;
     description: string;
     author: string;

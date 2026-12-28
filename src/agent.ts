@@ -339,7 +339,7 @@ export function renderFullMarkdown(
     out.push('');
   }
 
-  out.push('## Dates for the fridge', '');
+  out.push('## Upcoming dates', '');
   for (const d of kb.dates) {
     out.push(`- ${d.when}: ${d.title} — ${d.desc}`);
   }
@@ -585,7 +585,7 @@ export const MCP_TOOLS_SPEC = [
   },
   {
     name: 'get_upcoming_dates',
-    description: 'Get upcoming neighborhood dates for the fridge, dues deadlines, workdays, and gatherings.',
+    description: 'Get upcoming neighborhood dates, dues deadlines, workdays, and gatherings.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -756,7 +756,7 @@ export async function handleMcpRequest(params: {
           },
           {
             uri: `neighborhood://${kb.slug}/dates`,
-            name: `${kb.name} Dates for the Fridge`,
+            name: `${kb.name} Upcoming Dates`,
             description: 'Upcoming neighborhood deadlines and events.',
             mimeType: 'text/markdown',
           },

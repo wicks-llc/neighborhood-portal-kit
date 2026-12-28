@@ -8,4 +8,9 @@
   var resolved = pref === "auto" ? (sysDark ? "dark" : "light") : pref;
   document.documentElement.setAttribute("data-theme-pref", pref);
   document.documentElement.setAttribute("data-theme", resolved);
+  try {
+    if (localStorage.getItem({{SIZE_STORAGE_KEY_JSON}}) === "large") {
+      document.documentElement.setAttribute("data-size", "large");
+    }
+  } catch (_) {}
 })();

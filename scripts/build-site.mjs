@@ -51,6 +51,65 @@ function stripHtmlForSchema(html) {
     .trim();
 }
 
+function escapeVcard(s) {
+  return String(s ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+export function buildContactsVcard(config) {
+  const safeSlug = String(config.slug || 'neighborhood').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'neighborhood';
+  const fileName = `${safeSlug}-contacts.vcf`;
+  const siteName = String(config.name || 'Neighborhood').trim();
+  const mgmtName = String(config.contacts?.managementName || '').trim().toLowerCase();
+  const mgmtPhoneDigits = String(config.contacts?.managementPhone || '').replace(/\D/g, '');
+  const mgmtEmail = String(config.contacts?.managementEmail || '').trim();
+  const portalUrl = String(config.officialPortal?.feedUrl || '').trim();
+
+  const phoneEntries = (config.contacts?.whoToCall || []).filter(
+    (c) => typeof c?.href === 'string' && /^tel:/i.test(c.href.trim())
+  );
+
+  const cards = phoneEntries.map((c) => {
+    const org = String(c.org || '').trim();
+    const sub = String(c.sub || '').trim();
+    const phone = String(c.label || c.href.replace(/^tel:/i, '')).trim();
+    const phoneDigits = String(c.href || '').replace(/\D/g, '');
+    const isMgmt =
+      (mgmtPhoneDigits && phoneDigits === mgmtPhoneDigits) ||
+      (mgmtName && org.toLowerCase() === mgmtName);
+
+    const noteParts = [siteName];
+    if (sub) noteParts.push(sub);
+    if (isMgmt && portalUrl) noteParts.push(`Portal: ${portalUrl}`);
+
+    const lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'N:;;;;',
+      `FN:${escapeVcard(org)}`,
+      `ORG:${escapeVcard(org)}`,
+      'X-ABShowAs:COMPANY',
+      `TEL;TYPE=WORK,VOICE:${phone}`,
+    ];
+    if (isMgmt && mgmtEmail) {
+      lines.push(`EMAIL;TYPE=INTERNET,WORK:${mgmtEmail}`);
+    }
+    if (c.orgUrl && /^https?:\/\//i.test(String(c.orgUrl).trim())) {
+      lines.push(`URL:${String(c.orgUrl).trim()}`);
+    }
+    lines.push(`NOTE:${escapeVcard(noteParts.join(' · '))}`);
+    lines.push(`CATEGORIES:${escapeVcard(siteName)}`);
+    lines.push('END:VCARD');
+    return lines.join('\r\n');
+  });
+
+  const vcf = cards.length > 0 ? `${cards.join('\r\n')}\r\n` : '';
+  return { vcf, count: cards.length, fileName };
+}
+
 function buildJsonLdScript(config) {
   const origin = String(config.origin || '').replace(/\/+$/, '');
   const graph = [
@@ -137,19 +196,6 @@ function copyDirRecursive(src, dest) {
     if (entry.isDirectory()) copyDirRecursive(s, d);
     else fs.copyFileSync(s, d);
   }
-}
-
-
-// Optional spinning logo part (a windmill rotor, a pinwheel...). Coordinates are in the
-// logo image's own pixels; the sprite is a square cut-out centered on (centerX, centerY).
-function logoRotorHtml(branding) {
-  const r = branding && branding.logoRotor;
-  if (!r || !r.light) return '';
-  const pct = (v, total) => `${((v / total) * 100).toFixed(4)}%`;
-  const style = `left:${pct(r.centerX - r.radius, r.width)};top:${pct(r.centerY - r.radius, r.height)};width:${pct(r.radius * 2, r.width)};height:${pct(r.radius * 2, r.height)}`;
-  const dark = r.dark || r.light;
-  return `        <span class="logo-rotor logo-rotor--light" style="${style};background-image:url('${escapeHtml(r.light)}')"></span>\n` +
-    `        <span class="logo-rotor logo-rotor--dark" style="${style};background-image:url('${escapeHtml(dark)}')"></span>\n`;
 }
 
 export function buildSite({ configPath, outDir = '.' } = {}) {
@@ -356,6 +402,9 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
   enUi.preset3Desc = config.notifications.presets.everything.desc;
   enUi.preset3Cadence = config.notifications.presets.everything.cadence;
   enUi.footerLeft = config.footer.builtBy;
+  enUi.orientationHtml =
+    config.footer.orientationHtml ||
+    `Neighbor-run guide for <strong>${escapeHtml(config.name)}</strong> &middot; Official billing, forms &amp; rules live on <a href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener">${escapeHtml(config.officialPortal.name)} &#8599;</a>`;
   enUi.footerRightHtml =
     `Official notices &amp; rules: <a href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener">${escapeHtml(config.officialPortal.name)}</a>` +
     (config.podcast?.enabled ? ` &middot; <a href="/podcast.xml">Podcast RSS</a>` : '') +
@@ -428,12 +477,18 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     path.join(publicDir, 'theme-init.js'),
     renderTemplate(themeInitTmpl, {
       THEME_STORAGE_KEY_JSON: JSON.stringify(`${config.storagePrefix || config.slug}_theme`),
+      SIZE_STORAGE_KEY_JSON: JSON.stringify(`${config.storagePrefix || config.slug}_size`),
     })
   );
 
   // 9. public/index.html
   const originHost = new URL(config.origin).host;
   const podcastProtoUrl = `podcast://${originHost}/podcast.xml`;
+  const podcastFeedUrl = `${String(config.origin || '').replace(/\/+$/, '')}/podcast.xml`;
+  const podcastAppleUrl = config.podcast?.appleUrl ? String(config.podcast.appleUrl).trim() : '';
+  const applePodcastAttrs = podcastAppleUrl
+    ? `href="${escapeHtml(podcastAppleUrl)}" target="_blank" rel="noopener"`
+    : `href="${escapeHtml(podcastProtoUrl)}" data-apple-podcast-rss`;
   const hasAudio = Boolean(config.podcast?.enabled && baseline.audioUrl);
   const audioDurClock = baseline.duration || '01:00';
   const audioDurSec = Math.round(baseline.durationSeconds || 60);
@@ -457,28 +512,37 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
         `\n        </div>\n      </div>`
       : '';
 
+  const audioElementHtml = hasAudio
+    ? `<audio id="letter-audio" src="${escapeHtml(baseline.audioUrl)}" preload="none"></audio>`
+    : '';
+
   const audioPlayerHtml = hasAudio
-    ? `            <div class="listen-box" role="region" aria-label="Audio briefing player">\n` +
-      `              <audio id="letter-audio" src="${escapeHtml(baseline.audioUrl)}" preload="none"></audio>\n` +
-      `              <button class="play-btn" type="button" id="play-toggle">\n` +
-      `                <svg class="ico ico--sm" aria-hidden="true"><use id="play-ico" href="#ico-play"/></svg>\n` +
-      `                <span id="play-label" data-i18n="listen">Listen</span>\n` +
-      `              </button>\n` +
-      `              <div class="audio-bar-hit" id="audio-bar" role="slider" tabindex="0" aria-label="Seek audio briefing" aria-valuemin="0" aria-valuemax="${audioDurSec}" aria-valuenow="0" aria-valuetext="0:00 of ${escapeHtml(audioDurClock)}" title="Seek audio">\n` +
-      `                <div class="audio-bar-wrap"><div class="audio-bar-fill" id="audio-fill"></div></div>\n` +
+    ? `            <div class="listen-slot" id="listen-slot">\n` +
+      `              <div class="listen-box" id="audio-player" role="region" aria-label="Audio briefing player">\n` +
+      `                <button class="play-btn" type="button" id="play-toggle">\n` +
+      `                  <svg class="ico ico--sm" aria-hidden="true"><use id="play-ico" href="#ico-play"/></svg>\n` +
+      `                  <span id="play-label" data-i18n="listen">Listen</span>\n` +
+      `                </button>\n` +
+      `                <div class="audio-bar-hit" id="audio-bar" role="slider" tabindex="0" aria-label="Seek audio briefing" aria-valuemin="0" aria-valuemax="${audioDurSec}" aria-valuenow="0" aria-valuetext="0:00 of ${escapeHtml(audioDurClock)}" title="Seek audio">\n` +
+      `                  <div class="audio-bar-wrap"><div class="audio-bar-fill" id="audio-fill"></div></div>\n` +
+      `                </div>\n` +
+      `                <span class="audio-clock" id="audio-clock" aria-hidden="true">0:00 / ${escapeHtml(audioDurClock)}</span>\n` +
+      `                <div class="audio-actions">\n` +
+      `                  <button class="speed-btn" type="button" id="speed-btn" aria-label="Playback speed: 1x. Tap to change." title="Change playback speed">1x</button>\n` +
+      `                  <button class="follow-btn" type="button" id="follow-toggle" aria-pressed="false" data-i18n="followOff" hidden>Follow text</button>\n` +
+      `                  <button class="player-dismiss-btn" type="button" id="player-dismiss-btn" aria-label="Return player to top" title="Return player to top" hidden>&times;</button>\n` +
+      `                </div>\n` +
       `              </div>\n` +
-      `              <span class="audio-clock" id="audio-clock" aria-hidden="true">0:00 / ${escapeHtml(audioDurClock)}</span>\n` +
-      `              <button class="speed-btn" type="button" id="speed-btn" aria-label="Playback speed: 1x. Tap to change." title="Change playback speed">1x</button>\n` +
       `            </div>\n` +
       `            <div class="audio-intro-cue" id="audio-intro-cue" role="status" aria-live="polite" hidden></div>\n` +
       `            <div class="audio-meta-row">\n` +
-      `              <span id="audio-meta-note" data-i18n="audioNoteEn">AI-voiced briefing &middot; tap any line to jump</span>\n` +
+      `              <span id="audio-meta-note" data-i18n="audioNoteEn">AI-voiced briefing</span>\n` +
       `              <span class="podcast-links">\n` +
-      `                <button class="pod-chip pod-chip--follow" type="button" id="follow-toggle" aria-pressed="true" data-i18n="followOn">Following text</button>\n` +
-      `                <a class="pod-chip" href="${escapeHtml(podcastProtoUrl)}"><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
-      `                <button class="pod-chip" type="button" data-copy-rss><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRss">Copy RSS</span></button>\n` +
+      `                <a class="pod-chip" ${applePodcastAttrs}><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
+      `                <button class="pod-chip" type="button" data-copy-rss><svg class="ico ico--sm" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRss">Podcast link</span></button>\n` +
       `              </span>\n` +
-      `            </div>`
+      `            </div>\n` +
+      `            <div class="podcast-copy-note" id="podcast-copy-note" role="status" aria-live="polite" hidden></div>`
     : '';
 
   const letterParasHtml = (config.seasonal.paragraphs || [])
@@ -498,12 +562,15 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       const calCell = row.icsKey
         ? `<button class="cal-btn" type="button" data-ics="${escapeHtml(row.icsKey)}" data-i18n="addToCal">Add to calendar</button>`
         : `<a class="tba-tag" href="${escapeHtml(config.officialPortal.feedUrl)}" target="_blank" rel="noopener" data-i18n="postsInPortal">${escapeHtml(row.tagLabel || `Check ${config.officialPortal.name}`)}</a>`;
+      const copyAddrHtml = row.copyAddress
+        ? `\n                  <button class="copy-addr-btn" type="button" data-copy-text="${escapeHtml(row.copyAddress)}" data-i18n="copyMailAddr">Copy mailing address</button>`
+        : '';
       return (
         `              <tr>\n` +
         `                <th scope="row" class="col-when" data-i18n-html="${k}">${row.whenHtml}</th>\n` +
         `                <td class="col-what">\n` +
         `                  <strong data-i18n="${k}Title">${escapeHtml(row.title)}</strong>\n` +
-        `                  <span data-i18n="${k}Desc">${escapeHtml(row.desc)}</span>\n` +
+        `                  <span data-i18n="${k}Desc">${escapeHtml(row.desc)}</span>${copyAddrHtml}\n` +
         `                </td>\n` +
         `                <td class="col-cal">${calCell}</td>\n` +
         `              </tr>`
@@ -521,6 +588,18 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       return `            <div class="phone-row"><span class="phone-org"><strong${orgAttr}>${orgInner}</strong><small data-i18n="phoneCol${idx}Sub">${escapeHtml(c.sub)}</small></span><a href="${escapeHtml(c.href)}"${ext}>${escapeHtml(c.label)}</a></div>`;
     })
     .join('\n');
+
+  const contactsVcard = buildContactsVcard(config);
+  if (contactsVcard.count > 0) {
+    fs.writeFileSync(path.join(publicDir, 'contacts.vcf'), contactsVcard.vcf, 'utf8');
+  }
+  const contactsSaveBarHtml =
+    contactsVcard.count > 0
+      ? `          <div class="phone-save-bar">\n` +
+        `            <a class="phone-save-btn" id="save-contacts-btn" href="/contacts.vcf" data-save-contacts data-contacts-count="${contactsVcard.count}" data-contacts-file="${escapeHtml(contactsVcard.fileName)}" data-i18n="saveContactsBtn">${escapeHtml(enUi.saveContactsBtn)}</a>\n` +
+        `            <span class="phone-save-hint" data-i18n="saveContactsHint">${escapeHtml(enUi.saveContactsHint)}</span>\n` +
+        `          </div>`
+      : '';
 
   const mapPillsHtml = Object.entries(config.spots || {})
     .map(([spotId, spot]) => {
@@ -582,9 +661,10 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       `          </div>\n` +
       `          <p style="font-size:0.92rem;color:var(--body);margin-bottom:14px;" data-i18n="podcastCardDesc">${escapeHtml(enUi.podcastCardDesc)}</p>\n` +
       `          <div class="podcast-links">\n` +
-      `            <a class="btn-portal" href="${escapeHtml(podcastProtoUrl)}"><svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
-      `            <button class="btn-ghost" type="button" data-copy-rss><svg class="ico" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRssFeed">Copy RSS feed</span></button>\n` +
+      `            <a class="btn-portal" ${applePodcastAttrs}><svg class="ico" aria-hidden="true"><use href="#ico-apple-podcasts"/></svg><span data-i18n="applePodcasts">Apple Podcasts</span></a>\n` +
+      `            <button class="btn-ghost" type="button" data-copy-rss><svg class="ico" aria-hidden="true"><use href="#ico-rss"/></svg><span data-i18n="copyRssFeed">Copy podcast link</span></button>\n` +
       `          </div>\n` +
+      `          <div class="podcast-copy-note" id="alerts-podcast-note" role="status" aria-live="polite" hidden></div>\n` +
       `        </section>`
     : '';
 
@@ -613,12 +693,12 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     `      </div>\n` +
     `    </div>\n` +
     `    <div class="po-head-right">\n` +
-    `      <span class="po-sheet-title">Fridge Reference Sheet</span>\n` +
+    `      <span class="po-sheet-title">Neighborhood Reference Sheet</span>\n` +
     `      <span class="po-domain-pill"><a href="${escapeHtml(config.origin || 'https://example.org')}">${escapeHtml(printOriginHost)}</a></span>\n` +
     `    </div>\n` +
     `  </div>\n` +
     `  <div class="po-sec">\n` +
-    `    <h2>Dates for the fridge</h2>\n` +
+    `    <h2>Upcoming dates</h2>\n` +
     `    <div class="po-dates">\n` +
     (config.seasonal.fridgeDates || [])
       .slice(0, 4)
@@ -700,13 +780,14 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     BRAND_ARIA_LABEL: escapeHtml(`${config.name}, ${config.cityState}`),
     LOGO_LIGHT: escapeHtml(config.branding.logoLight),
     LOGO_DARK: escapeHtml(config.branding.logoDark),
-    LOGO_ROTOR_HTML: logoRotorHtml(config.branding),
     CITY_STATE: escapeHtml(config.cityState),
     LANG_MENU_HTML: langMenuHtml,
     WEATHER_BAR_ARIA: escapeHtml(config.telemetry?.weatherBarAriaLabel || `Live ${config.cityState} weather`),
     WEATHER_LOADING: escapeHtml(config.telemetry?.weatherLoadingLabel || `Loading ${config.cityState} weather...`),
+    ORIENTATION_HTML: enUi.orientationHtml,
     LETTER_TITLE: escapeHtml(config.seasonal.title),
     LETTER_DATELINE: escapeHtml(config.seasonal.dateline),
+    AUDIO_ELEMENT_HTML: audioElementHtml,
     AUDIO_PLAYER_HTML: audioPlayerHtml,
     LETTER_PARAS_HTML: letterParasHtml,
     HERO_PHOTO_SRC: escapeHtml(config.branding.heroPhoto.src),
@@ -721,6 +802,7 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     PORTAL_NAME: escapeHtml(config.officialPortal.name),
     FRIDGE_ROWS_HTML: fridgeRowsHtml,
     WHO_TO_CALL_HTML: whoToCallHtml,
+    CONTACTS_SAVE_BAR_HTML: contactsSaveBarHtml,
     MAP_REGION_ARIA: escapeHtml(`Interactive neighborhood map of ${config.name}`),
     MAP_PILLS_HTML: mapPillsHtml,
     DEFAULT_SPOT_PHOTO: escapeHtml(firstSpot?.photo || config.branding.heroPhoto.src),
@@ -734,6 +816,8 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     ALERTS_SIGNED_OUT: escapeHtml(enUi.alertsSignedOut),
     PRESETS_HTML: presetsHtml,
     PODCAST_CARD_HTML: podcastCardHtml,
+    PODCAST_PROTO_URL: escapeHtml(podcastProtoUrl),
+    PODCAST_FEED_URL: escapeHtml(podcastFeedUrl),
     PROMISE_2: enUi.promise2,
     PROMISE_3: enUi.promise3,
     SAMPLE_STREET_ADDR: escapeHtml(config.seasonal.addressPlaceholder?.replace(/^e\.g\.\s*/i, '') || '100 Main St'),
@@ -761,7 +845,6 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
       FAVICON_SVG_LINK: config.branding.faviconSvg ? `\n<link rel="icon" type="image/svg+xml" href="${escapeHtml(config.branding.faviconSvg)}">` : '',
       LOGO_LIGHT: escapeHtml(config.branding.logoLight),
       LOGO_DARK: escapeHtml(config.branding.logoDark),
-    LOGO_ROTOR_HTML: logoRotorHtml(config.branding),
       PORTAL_NAME: escapeHtml(config.officialPortal.name),
       PORTAL_FEED_URL: escapeHtml(config.officialPortal.feedUrl),
       MAIL_FROM: escapeHtml(config.notifications?.mailFrom || `hello@${printOriginHost}`),
@@ -770,8 +853,8 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     fs.writeFileSync(path.join(publicDir, 'privacy.html'), privacyHtml);
   }
 
-  // Keep the static-asset X-Robots-Tag in public/_headers in step with config.robotsNoindex
-  // (the Worker applies the same rule at runtime via ROBOTS_NOINDEX).
+  // Keep the static-asset X-Robots-Tag and /contacts.vcf filename in public/_headers
+  // in step with config.robotsNoindex and config.slug.
   const headersPath = path.join(publicDir, '_headers');
   if (fs.existsSync(headersPath)) {
     const robotsLine = '  X-Robots-Tag: noindex, nofollow';
@@ -779,6 +862,15 @@ export function buildSite({ configPath, outDir = '.' } = {}) {
     if (config.robotsNoindex !== false) {
       const permissionsIdx = lines.findIndex((l) => l.startsWith('  Permissions-Policy:'));
       lines.splice(permissionsIdx + 1, 0, robotsLine);
+    }
+    const vcfIdx = lines.findIndex((l) => l.trim() === '/contacts.vcf');
+    if (vcfIdx >= 0) {
+      for (let i = vcfIdx + 1; i < lines.length && lines[i].startsWith('  '); i++) {
+        if (lines[i].trimStart().startsWith('Content-Disposition:')) {
+          lines[i] = `  Content-Disposition: attachment; filename="${contactsVcard.fileName}"`;
+          break;
+        }
+      }
     }
     fs.writeFileSync(headersPath, lines.join('\n'));
   }

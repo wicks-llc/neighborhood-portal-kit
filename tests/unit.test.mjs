@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseAndGeocodeWithConfig } from '../scripts/lib/geocode.mjs';
+import { buildContactsVcard } from '../scripts/build-site.mjs';
 import { generateSessionSecret, generateVapidKeys } from '../scripts/vapid.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -115,4 +116,20 @@ test('Crypto, delivery preset, quiet hours, and email templates use configured n
   } finally {
     compiled.cleanup();
   }
+});
+
+test('buildContactsVcard produces multi-contact vCard 3.0 with CRLF and company metadata', () => {
+  const siteCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'site.config.json'), 'utf8'));
+  const res = buildContactsVcard(siteCfg);
+  const expectedTelCount = siteCfg.contacts.whoToCall.filter((c) => String(c.href || '').startsWith('tel:')).length;
+
+  assert.equal(res.count, expectedTelCount);
+  assert.equal(res.fileName, `${siteCfg.slug}-contacts.vcf`);
+  assert.ok(res.vcf.includes('\r\n'));
+  assert.equal((res.vcf.match(/BEGIN:VCARD\r\n/g) || []).length, expectedTelCount);
+  assert.equal((res.vcf.match(/END:VCARD\r\n/g) || []).length, expectedTelCount);
+  assert.ok(res.vcf.includes('VERSION:3.0\r\n'));
+  assert.ok(res.vcf.includes('X-ABShowAs:COMPANY\r\n'));
+  assert.ok(res.vcf.includes(`EMAIL;TYPE=INTERNET,WORK:${siteCfg.contacts.managementEmail}\r\n`));
+  assert.ok(!/sunrise|carmel|enumerate/i.test(res.vcf));
 });

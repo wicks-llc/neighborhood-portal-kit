@@ -191,7 +191,16 @@ async function main() {
     const badRangeRes = await fetch(audioUrl, { headers: { Range: 'bytes=999999999-' } });
     assert.equal(badRangeRes.status, 416);
 
-    console.log('All security, CSP, CSRF, auth, RSS, and HTTP 206 smoke checks passed.');
+    // 9. Multi-contact vCard bundle returns text/vcard attachment with valid vCards
+    const vcfRes = await fetch(`${base}/contacts.vcf`);
+    assert.equal(vcfRes.status, 200);
+    assert.ok((vcfRes.headers.get('content-type') || '').includes('text/vcard'), 'contacts.vcf must serve text/vcard');
+    assert.ok((vcfRes.headers.get('content-disposition') || '').includes('.vcf'), 'contacts.vcf must set .vcf attachment filename');
+    const vcfText = await vcfRes.text();
+    assert.ok(vcfText.startsWith('BEGIN:VCARD\r\nVERSION:3.0\r\n'), 'contacts.vcf must start with vCard 3.0 header');
+    assert.ok(vcfText.includes('END:VCARD\r\n'));
+
+    console.log('All security, CSP, CSRF, auth, RSS, vCard, and HTTP 206 smoke checks passed.');
   } finally {
     await srv.cleanup();
   }
